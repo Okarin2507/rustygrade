@@ -1,0 +1,231 @@
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+
+/// Fallback identities used across the scanner/library; the exact strings are stored data and
+/// must not change (smart rules and old libraries compare them).
+pub const UNKNOWN_ARTIST: &str = "Unknown Artist";
+pub const UNKNOWN_ALBUM: &str = "Unknown Album";
+pub const VARIOUS_ARTISTS: &str = "Various Artists";
+
+#[derive(Debug, Clone)]
+pub struct Track {
+    /// Track identity is the absolute file path (shared with Electron & C# builds).
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub duration: f64,
+    pub file_path: String,
+    pub track_number: i32,
+    pub disc_number: i32,
+    pub codec: String,
+    pub sample_rate: i32,
+    pub bits_per_sample: i32,
+    pub channels: i32,
+    /// Average bitrate of the file (kbps), from its size and duration; 0 when unknown.
+    pub bitrate_kbps: i32,
+    pub cover_thumb_path: Option<PathBuf>,
+    pub cover_full_path: Option<PathBuf>,
+}
+
+/// Canonical short codec label (`FLAC`, `ALAC`, `AAC`, `MP3`, `OGG`, `OPUS`, `WAV`, `AIFF`,
+/// `WMA`, or fallback extension/uppercased prefix) shared by track display and smart playlists.
+pub fn normalize_codec(codec: &str, file_path: &str) -> String {
+    normalize_codec_label(codec, file_path).into_owned()
+}
+
+/// Case-insensitive ASCII containment without uppercasing the whole codec for every track.
+fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
+    let haystack = haystack.as_bytes();
+    let needle = needle.as_bytes();
+    !needle.is_empty()
+        && haystack.len() >= needle.len()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window.eq_ignore_ascii_case(needle))
+}
+
+/// Borrowed form of [`normalize_codec`]: known codecs and already-uppercase extensions need no
+/// allocation, which matters when the detail page label checks 100 000 tracks.
+fn normalize_codec_label<'a>(codec: &'a str, file_path: &'a str) -> Cow<'a, str> {
+    let trimmed = codec.trim();
+    if !trimmed.is_empty() {
+        if contains_ascii_ci(trimmed, "FLAC") {
+            return Cow::Borrowed("FLAC");
+        }
+        if contains_ascii_ci(trimmed, "ALAC") || contains_ascii_ci(trimmed, "APPLE LOSSLESS") {
+            return Cow::Borrowed("ALAC");
+        }
+        if contains_ascii_ci(trimmed, "AAC") || trimmed.eq_ignore_ascii_case("M4A") {
+            return Cow::Borrowed("AAC");
+        }
+        if contains_ascii_ci(trimmed, "OPUS") {
+            return Cow::Borrowed("OPUS");
+        }
+        if contains_ascii_ci(trimmed, "VORBIS") || trimmed.eq_ignore_ascii_case("OGG") {
+            return Cow::Borrowed("OGG");
+        }
+        if contains_ascii_ci(trimmed, "MP3") || contains_ascii_ci(trimmed, "MPEG") {
+            return Cow::Borrowed("MP3");
+        }
+        if contains_ascii_ci(trimmed, "AIFF") {
+            return Cow::Borrowed("AIFF");
+        }
+        if contains_ascii_ci(trimmed, "WAV") || contains_ascii_ci(trimmed, "PCM") {
+            return Cow::Borrowed("WAV");
+        }
+        if contains_ascii_ci(trimmed, "WINDOWS MEDIA") || trimmed.eq_ignore_ascii_case("WMA") {
+            return Cow::Borrowed("WMA");
+        }
+        let ext = Path::new(file_path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+        if !ext.is_empty() {
+            return extension_label(ext);
+        }
+        return Cow::Owned(
+            trimmed
+                .to_ascii_uppercase()
+                .chars()
+                .take(8)
+                .collect::<String>()
+                .trim()
+                .to_owned(),
+        );
+    }
+
+    let ext = Path::new(file_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    if ext.is_empty() {
+        Cow::Borrowed("")
+    } else if ext.eq_ignore_ascii_case("m4a") {
+        Cow::Borrowed("AAC")
+    } else {
+        extension_label(ext)
+    }
+}
+
+fn extension_label(ext: &str) -> Cow<'_, str> {
+    if ext.bytes().any(|b| b.is_ascii_lowercase()) {
+        Cow::Owned(ext.to_ascii_uppercase())
+    } else {
+        Cow::Borrowed(ext)
+    }
+}
+
+impl Track {
+    pub fn short_codec(&self) -> String {
+        normalize_codec(&self.codec, &self.file_path)
+    }
+
+    pub fn album_quality_label(tracks: &[Track]) -> Option<String> {
+        Self::album_quality_label_iter(tracks)
+    }
+
+    /// Same as [`Self::album_quality_label`] for an iterator (the UI may hold indices, not a slice).
+    pub fn album_quality_label_iter<'a>(
+        tracks: impl IntoIterator<Item = &'a Track>,
+    ) -> Option<String> {
+        let mut tracks = tracks.into_iter();
+        let first = tracks.next()?;
+        let first_codec = first.short_codec();
+        let mixed = tracks.any(|t| {
+            normalize_codec_label(&t.codec, &t.file_path).as_ref() != first_codec.as_str()
+        });
+        let mut parts = vec![if mixed {
+            "MIXED".to_owned()
+        } else {
+            first_codec
+        }];
+        if first.bits_per_sample > 0 {
+            parts.push(format!("{}BIT", first.bits_per_sample));
+        }
+        if first.sample_rate > 0 {
+            if first.sample_rate >= 1000 {
+                let sr = first.sample_rate;
+                parts.push(if sr % 1000 == 0 {
+                    format!("{}KHZ", sr / 1000)
+                } else {
+                    format!("{:.1}KHZ", sr as f64 / 1000.0)
+                });
+            } else {
+                parts.push(format!("{}HZ", first.sample_rate));
+            }
+        }
+        Some(parts.join(" / "))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Album {
+    pub name: String,
+    pub artist: String,
+    pub cover_thumb_path: Option<PathBuf>,
+    pub cover_full_path: Option<PathBuf>,
+    pub year: i32,
+    pub added_at: i64,
+    pub tracks: Vec<Track>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ArtistSummary {
+    pub name: String,
+    pub album_indices: Vec<usize>,
+    pub track_count: usize,
+    pub newest_added_at: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Track, normalize_codec};
+
+    #[test]
+    fn codec_labels_keep_the_legacy_mapping() {
+        assert_eq!(normalize_codec("flac", "/m/a.flac"), "FLAC");
+        assert_eq!(normalize_codec("Apple Lossless", "/m/a.m4a"), "ALAC");
+        assert_eq!(normalize_codec("M4A", "/m/a.m4a"), "AAC");
+        assert_eq!(normalize_codec("Ogg Vorbis", "/m/a.ogg"), "OGG");
+        assert_eq!(normalize_codec("MPEG-1 Layer 3", "/m/a.mp3"), "MP3");
+        assert_eq!(normalize_codec("", "/m/a.mp3"), "MP3");
+        assert_eq!(normalize_codec("", "/m/a.m4a"), "AAC");
+        assert_eq!(normalize_codec("weirdcodec", "/m/no-ext"), "WEIRDCOD");
+        assert_eq!(normalize_codec("", "/m/no-ext"), "");
+    }
+
+    fn track(codec: &str, path: &str) -> Track {
+        Track {
+            id: path.to_owned(),
+            title: "T".to_owned(),
+            artist: "A".to_owned(),
+            album: "B".to_owned(),
+            duration: 1.0,
+            file_path: path.to_owned(),
+            track_number: 1,
+            disc_number: 1,
+            codec: codec.to_owned(),
+            sample_rate: 44_100,
+            bits_per_sample: 16,
+            channels: 2,
+            bitrate_kbps: 0,
+            cover_thumb_path: None,
+            cover_full_path: None,
+        }
+    }
+
+    #[test]
+    fn quality_label_stays_identical_and_detects_mixed_codecs() {
+        let same = [track("FLAC", "/m/a.flac"), track("flac", "/m/b.flac")];
+        assert_eq!(
+            Track::album_quality_label(&same).as_deref(),
+            Some("FLAC / 16BIT / 44.1KHZ")
+        );
+        let mixed = [track("FLAC", "/m/a.flac"), track("MP3", "/m/b.mp3")];
+        assert_eq!(
+            Track::album_quality_label(&mixed).as_deref(),
+            Some("MIXED / 16BIT / 44.1KHZ")
+        );
+    }
+}
