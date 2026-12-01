@@ -10,6 +10,8 @@ ROOT=$(CDPATH= cd -- "$HERE/../.." && pwd)
 cd "$ROOT"
 
 WORKFLOW=rust.yml
+# Explicit repo: this checkout also has an `upstream` remote that gh may pick by default.
+REPO=$(git remote get-url origin | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')
 ARTIFACT=rustygrade-linux-x64
 QUICK=true
 [ "${1:-}" = "--full" ] && QUICK=false
@@ -22,7 +24,7 @@ if ! git merge-base --is-ancestor "$SHA" origin/main; then
 fi
 
 run_for_sha() {
-  gh run list --workflow "$WORKFLOW" --commit "$SHA" --limit 20 \
+  gh run list -R "$REPO" --workflow "$WORKFLOW" --commit "$SHA" --limit 20 \
     --json databaseId,status,conclusion \
     --jq "[.[] | select($1)][0].databaseId // empty"
 }
@@ -32,7 +34,7 @@ RUN=$(run_for_sha '.conclusion == "success"')
 [ -n "$RUN" ] || RUN=$(run_for_sha '.status != "completed"')
 if [ -z "$RUN" ]; then
   echo "No CI run for $SHA yet: starting one (quick=$QUICK)."
-  gh workflow run "$WORKFLOW" --ref main -f quick="$QUICK"
+  gh workflow run -R "$REPO" "$WORKFLOW" --ref main -f quick="$QUICK"
   # The dispatched run builds origin/main, which must be this commit.
   [ "$(git rev-parse origin/main)" = "$SHA" ] || { echo "origin/main moved past HEAD; check out main and retry." >&2; exit 1; }
   for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -44,11 +46,11 @@ if [ -z "$RUN" ]; then
 fi
 
 echo "Waiting for run $RUN ..."
-gh run watch "$RUN" --exit-status --interval 20 >/dev/null
+gh run watch -R "$REPO" "$RUN" --exit-status --interval 20 >/dev/null
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/rustygrade-ci.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
-gh run download "$RUN" --name "$ARTIFACT" --dir "$TMP"
+gh run download -R "$REPO" "$RUN" --name "$ARTIFACT" --dir "$TMP"
 TARBALL=$(find "$TMP" -maxdepth 1 -name 'rustygrade-*-linux-*.tar.gz' | head -n 1)
 [ -n "$TARBALL" ] || { echo "artifact has no tarball" >&2; exit 1; }
 tar -C "$TMP" -xzf "$TARBALL"

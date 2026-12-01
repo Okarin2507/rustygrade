@@ -622,7 +622,7 @@ pub(super) fn is_placeholder_lyrics(text: &str) -> bool {
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .collect();
-    if non_empty_lines.len() <= 2
+    non_empty_lines.len() <= 2
         && non_empty_lines.iter().any(|l| {
             l.contains("暂无歌词")
                 || l.contains("纯音乐，请欣赏")
@@ -630,10 +630,6 @@ pub(super) fn is_placeholder_lyrics(text: &str) -> bool {
                 || l.contains("此歌曲为没有填词的纯音乐")
                 || l.contains("该歌曲为没有填词的纯音乐")
         })
-    {
-        return true;
-    }
-    false
 }
 
 pub(super) fn score_metadata(
