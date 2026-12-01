@@ -14,10 +14,9 @@ dist/
 *.sw?
 
 # Local-only files: development docs and agent workflow context
-# (never commit architecture notes, agent instructions or CI/workflow files)
+# (never commit architecture notes or agent instructions; CI workflows in .github/ are committed)
 docs/
 docs/Architect.md
-.github/
 AGENTS.md
 CLAUDE.md
 .claude/
