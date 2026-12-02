@@ -23,11 +23,7 @@ pub const QUEUE_ROWS: usize = 50;
 fn frame_style(_t: &iced::Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(theme::t().surface)),
-        border: Border {
-            color: theme::t().line,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::surface_border(theme::t().line, theme::t().radius.panel),
         shadow: Shadow {
             color: theme::with_alpha(theme::t().shadow, 0.6),
             offset: Vector::new(0.0, 8.0),
@@ -38,7 +34,11 @@ fn frame_style(_t: &iced::Theme) -> container::Style {
 }
 
 fn small_label<'a>(label: &'a str, color: Color) -> Element<'a, Message> {
-    text(label).size(10).font(bold()).color(color).into()
+    text(theme::hud(label))
+        .size(theme::t().pick(10.0, 12.0))
+        .font(bold())
+        .color(color)
+        .into()
 }
 
 /// Adds whichever popup is open over the window. A click outside closes it.
@@ -106,23 +106,33 @@ pub fn overlay<'a>(
         .into()
 }
 
-fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
-    let track = app.current_track.as_ref();
-    let head = row![
+/// The square HUD status dot of a popup title; Material has none.
+fn status_dot<'a>(color: Color) -> Option<Element<'a, Message>> {
+    (!theme::t().is_material()).then(|| {
         container(space::horizontal())
             .width(8)
             .height(8)
-            .style(theme::fill_style(theme::t().positive)),
-        text(theme::hud("ADD TO PLAYLIST"))
-            .size(12)
-            .font(bold())
-            .color(theme::t().text_soft),
-        space::horizontal(),
-        button(crate::icons::icon("x", 14.0, theme::t().text_dim))
-            .padding(6)
-            .style(theme::bare_button_style())
-            .on_press(Message::TogglePlaylistAddPanel),
-    ]
+            .style(theme::fill_style(color))
+            .into()
+    })
+}
+
+fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
+    let track = app.current_track.as_ref();
+    let head = row(status_dot(theme::t().positive))
+        .push(
+            text(theme::hud("ADD TO PLAYLIST"))
+                .size(12)
+                .font(bold())
+                .color(theme::t().text_soft),
+        )
+        .push(space::horizontal())
+        .push(
+            button(crate::icons::icon("x", 14.0, theme::t().text_dim))
+                .padding(6)
+                .style(theme::bare_button_style())
+                .on_press(Message::TogglePlaylistAddPanel),
+        )
     .spacing(10)
     .align_y(Alignment::Center)
     .padding([10, 14]);
@@ -132,7 +142,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         list = list.push(
             container(
                 text(theme::hud("NO PLAYLISTS YET"))
-                    .size(11)
+                    .size(theme::t().pick(11.0, 12.0))
                     .color(theme::t().text_mute),
             )
             .padding(24)
@@ -164,7 +174,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                         .width(Length::Fill)
                         .wrapping(iced::widget::text::Wrapping::None),
                     text(format!("{}", p.track_ids.len()))
-                        .size(10)
+                        .size(theme::t().pick(10.0, 12.0))
                         .color(theme::t().text_mute),
                 ]
                 .spacing(10)
@@ -184,7 +194,10 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     let footer = button(
         row![
             crate::icons::icon("plus", 12.0, theme::t().warm),
-            text(theme::hud("NEW PLAYLIST")).size(10).font(bold()).color(theme::t().text),
+            text(theme::hud("NEW PLAYLIST"))
+                .size(theme::t().pick(10.0, 12.0))
+                .font(bold())
+                .color(theme::t().text),
         ]
         .spacing(8)
         .align_y(Alignment::Center),
@@ -193,12 +206,16 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     .padding([10, 14])
     .style(|_t, st| button::Style {
         background: Some(Background::Color(if matches!(st, button::Status::Hovered) {
-            theme::t().line_soft
+            theme::t().pick(theme::t().line_soft, theme::t().hover)
         } else {
             Color::TRANSPARENT
         })),
         text_color: theme::t().text,
-        border: Border::default(),
+        // The foot of the rounded panel: its hover fill follows the corners
+        border: Border {
+            radius: iced::border::bottom(theme::t().radius.panel),
+            ..Border::default()
+        },
         ..Default::default()
     })
     .on_press(Message::ToggleCreatePlaylist(true));
@@ -233,7 +250,9 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                 .style(theme::fill_style(theme::t().line)),
         )
         .push(smooth(
-            scrollable(container(list).padding(Padding::ZERO.right(8.0))).height(Length::Shrink),
+            scrollable(container(list).padding(Padding::ZERO.right(8.0)))
+                .height(Length::Shrink)
+                .style(theme::scroll_style),
         ))
         .push(
             container(space::horizontal())
@@ -277,15 +296,15 @@ fn queue_row<'a>(
     let title_size = if current { 14 } else { 13 };
     let body = row![
         number,
-        render_cover(cover, 32.0, 0.0, accent, &t.title),
+        render_cover(cover, 32.0, theme::t().radius.cover, accent, &t.title),
         column![
             text(fit(&t.title, 190.0, title_size as f32).into_owned())
                 .size(title_size)
                 .font(if current { bold() } else { iced::Font::DEFAULT })
                 .color(if current { theme::t().positive } else { theme::t().text })
                 .wrapping(iced::widget::text::Wrapping::None),
-            text(fit(&t.artist.to_uppercase(), 200.0, 9.0).into_owned())
-                .size(9)
+            text(fit(&theme::caps(&t.artist), 200.0, theme::t().pick(9.0, 11.0)).into_owned())
+                .size(theme::t().pick(9.0, 11.0))
                 .color(theme::t().text_mute)
                 .wrapping(iced::widget::text::Wrapping::None),
         ]
@@ -307,7 +326,8 @@ fn queue_row<'a>(
             .width(2)
             .height(32)
             .style(theme::fill_style(if by_hand {
-                theme::t().active
+                // A Lonetrail stripe; Material has no ornaments
+                theme::t().pick(theme::t().active, Color::TRANSPARENT)
             } else {
                 Color::TRANSPARENT
             }));
@@ -326,29 +346,34 @@ fn queue_row<'a>(
 
 fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     let has_tracks = !app.queue_tracks.is_empty();
-    let head = row![
-        container(space::horizontal())
-            .width(8)
-            .height(8)
-            .style(theme::fill_style(theme::t().active)),
-        text(theme::hud("QUEUE SYSTEM"))
-            .size(12)
-            .font(bold())
-            .color(theme::t().text_soft),
-        space::horizontal(),
-        button(text(theme::hud("CLEAR_ALL")).size(9).color(if has_tracks {
-            theme::t().text_dim
-        } else {
-            theme::t().text_mute
-        }))
-        .padding([5, 8])
-        .style(theme::chip_style(false))
-        .on_press_maybe(has_tracks.then_some(Message::ClearQueue)),
-        button(crate::icons::icon("x", 14.0, theme::t().text_dim))
-            .padding(6)
-            .style(theme::bare_button_style())
-            .on_press(Message::ToggleQueuePanel),
-    ]
+    let head = row(status_dot(theme::t().active))
+        .push(
+            text(theme::hud("QUEUE SYSTEM"))
+                .size(12)
+                .font(bold())
+                .color(theme::t().text_soft),
+        )
+        .push(space::horizontal())
+        .push(
+            button(
+                text(theme::hud("CLEAR_ALL"))
+                    .size(theme::t().pick(9.0, 11.0))
+                    .color(if has_tracks {
+                        theme::t().text_dim
+                    } else {
+                        theme::t().text_mute
+                    }),
+            )
+            .padding([5, 8])
+            .style(theme::chip_style(false))
+            .on_press_maybe(has_tracks.then_some(Message::ClearQueue)),
+        )
+        .push(
+            button(crate::icons::icon("x", 14.0, theme::t().text_dim))
+                .padding(6)
+                .style(theme::bare_button_style())
+                .on_press(Message::ToggleQueuePanel),
+        )
     .spacing(10)
     .align_y(Alignment::Center)
     .padding([10, 14]);
@@ -397,7 +422,11 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             "END_OF_QUEUE".to_owned()
         };
         list = list.push(
-            container(text(end).size(10).color(theme::t().line_strong))
+            container(
+                text(theme::hud(end))
+                    .size(theme::t().pick(10.0, 12.0))
+                    .color(theme::t().line_strong),
+            )
                 .padding(16)
                 .width(Length::Fill)
                 .align_x(Alignment::Center),
@@ -415,7 +444,9 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             .width(Length::Fill)
             .style(theme::fill_style(theme::t().line)),
         smooth(
-            scrollable(container(list).padding(Padding::ZERO.right(12.0))).height(Length::Shrink)
+            scrollable(container(list).padding(Padding::ZERO.right(12.0)))
+                .height(Length::Shrink)
+                .style(theme::scroll_style)
         ),
     ])
     .width(WIDTH + 2.0)
@@ -475,9 +506,9 @@ fn effective_crossfade_seconds(saved: i32, direct_active: bool) -> i32 {
 
 fn override_badge<'a>() -> Element<'a, Message> {
     text(theme::hud("BIT-PERFECT OVERRIDE"))
-        .size(9)
+        .size(theme::t().pick(9.0, 11.0))
         .font(bold())
-        .color(theme::t().active)
+        .color(theme::t().caution)
         .into()
 }
 
@@ -497,9 +528,12 @@ fn gain_style(
                     Color::TRANSPARENT
                 }
             } else if selected {
-                theme::with_alpha(theme::t().active, 0x22 as f32 / 255.0)
+                theme::t().pick(
+                    theme::with_alpha(theme::t().active, 0x22 as f32 / 255.0),
+                    theme::t().active_container,
+                )
             } else if hovered {
-                theme::t().line_soft
+                theme::t().pick(theme::t().line_soft, theme::t().hover)
             } else {
                 Color::TRANSPARENT
             })),
@@ -510,11 +544,14 @@ fn gain_style(
                     theme::t().text_mute
                 }
             } else if selected {
-                theme::t().active
+                theme::t().pick(theme::t().active, theme::t().on_active_container)
             } else {
                 theme::t().text_soft
             },
-            border: Border::default(),
+            border: Border {
+                radius: theme::t().radius.row.into(),
+                ..Border::default()
+            },
             ..Default::default()
         }
     }
@@ -526,16 +563,21 @@ fn device_style(selected: bool) -> impl Fn(&iced::Theme, button::Status) -> butt
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
             background: Some(Background::Color(if hovered {
-                theme::t().line_soft
+                theme::t().pick(theme::t().line_soft, theme::t().hover)
+            } else if selected {
+                theme::t().pick(Color::TRANSPARENT, theme::t().active_container)
             } else {
                 Color::TRANSPARENT
             })),
             text_color: if selected {
-                theme::t().active
+                theme::t().pick(theme::t().active, theme::t().on_active_container)
             } else {
                 theme::t().text_soft
             },
-            border: Border::default(),
+            border: Border {
+                radius: theme::t().radius.row.into(),
+                ..Border::default()
+            },
             ..Default::default()
         }
     }
@@ -553,28 +595,30 @@ fn switch_style(
             background: Some(Background::Color(if disabled {
                 theme::with_alpha(theme::t().text_mute, 0.10)
             } else if on {
-                theme::with_alpha(theme::t().warm, 0x1A as f32 / 255.0)
+                theme::t().pick(
+                    theme::with_alpha(theme::t().warm, 0x1A as f32 / 255.0),
+                    theme::t().active_container,
+                )
             } else {
                 Color::TRANSPARENT
             })),
             text_color: if disabled {
                 theme::t().text_mute
             } else if on {
-                theme::t().warm
+                theme::t().pick(theme::t().warm, theme::t().on_active_container)
             } else if hovered {
                 theme::t().text_dim
             } else {
                 theme::t().text_mute
             },
-            border: Border {
-                color: if !disabled && on {
-                    theme::t().warm
+            border: theme::control_border(
+                if !disabled && on {
+                    theme::t().pick(theme::t().warm, theme::t().active_border)
                 } else {
                     theme::t().line
                 },
-                width: 1.0,
-                radius: 2.0.into(),
-            },
+                theme::t().pick(2.0, theme::t().radius.control),
+            ),
             ..Default::default()
         }
     }
@@ -586,7 +630,7 @@ fn gain_cell_maybe<'a>(
     msg: Option<Message>,
 ) -> Element<'a, Message> {
     button(
-        container(text(label).size(10))
+        container(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)))
             .width(Length::Fill)
             .align_x(Alignment::Center),
     )
@@ -604,8 +648,8 @@ fn gain_cell<'a>(label: &'a str, selected: bool, msg: Message) -> Element<'a, Me
 /// A section title on its band (C#: teal title, "///" at the right, hairlines above and below).
 fn header<'a>(label: &'a str, right: Option<Element<'a, Message>>) -> Element<'a, Message> {
     let right = right.unwrap_or_else(|| {
-        text("///")
-            .size(9)
+        text(theme::t().pick("///", ""))
+            .size(theme::t().pick(9.0, 11.0))
             .font(bold())
             .color(theme::t().text_mute)
             .into()
@@ -613,7 +657,10 @@ fn header<'a>(label: &'a str, right: Option<Element<'a, Message>>) -> Element<'a
     column![
         hline(theme::t().line),
         row![
-            text(label).size(9).font(bold()).color(theme::t().positive),
+            text(theme::hud(label))
+                .size(theme::t().pick(9.0, 11.0))
+                .font(bold())
+                .color(theme::t().positive),
             space::horizontal(),
             right
         ]
@@ -625,12 +672,17 @@ fn header<'a>(label: &'a str, right: Option<Element<'a, Message>>) -> Element<'a
 }
 
 fn hint<'a>(
-    s: impl text::IntoFragment<'a>,
+    s: impl Into<std::borrow::Cow<'a, str>>,
     color: Color,
     top: f32,
     bottom: f32,
 ) -> Element<'a, Message> {
-    container(text(s).size(9).color(color).wrapping(text::Wrapping::Word))
+    container(
+        text(theme::hud(s))
+            .size(theme::t().pick(9.0, 11.0))
+            .color(color)
+            .wrapping(text::Wrapping::Word),
+    )
         .padding(Padding {
             top,
             right: 12.0,
@@ -663,7 +715,9 @@ fn audio_popup<'a>(app: &'a App, _accent: Color) -> Element<'a, Message> {
 
     // The equalizer bands take the plain wheel to step their gain, so that tab keeps the stock list
     // (the smooth wrapper would claim the notch before the bands see it).
-    let body_list = scrollable(body).height(Length::Shrink);
+    let body_list = scrollable(body)
+        .height(Length::Shrink)
+        .style(theme::scroll_style);
     let body_list: Element<'a, Message> = if app.audio_output_tab {
         smooth(body_list)
     } else {
@@ -675,6 +729,8 @@ fn audio_popup<'a>(app: &'a App, _accent: Color) -> Element<'a, Message> {
         crate::peq_ui::PEQ_POPUP_WIDTH.min((app.window_size.width - 32.0).max(WIDTH))
     };
     let max_h = (app.window_size.height - 150.0).clamp(320.0, 660.0);
+    // Material insets the tabs so their fills stay inside the rounded corners
+    let tabs = container(tabs).padding(theme::t().pick(0.0, 6.0));
     container(column![tabs, body_list])
         .width(popup_w)
         .height(Length::Shrink)
@@ -689,20 +745,28 @@ fn eq_tab<'a>(app: &'a App) -> Element<'a, Message> {
     let mut col = column![];
     if app.direct_active {
         let banner = if saved_on {
-            format!(
-                "BYPASSED BY BIT-PERFECT (SAVED: ON · {}). EQ AND CROSSFADE RESTORE ON SHARED OUTPUT.",
-                app.settings.peq_profile.name.to_uppercase()
+            // The profile name is user metadata: it is worded here, not through `hud`
+            let name = theme::caps(&app.settings.peq_profile.name);
+            theme::t().pick(
+                format!(
+                    "BYPASSED BY BIT-PERFECT (SAVED: ON · {name}). EQ AND CROSSFADE RESTORE ON SHARED OUTPUT."
+                ),
+                format!(
+                    "Bypassed by bit-perfect (saved: on · {name}). EQ and crossfade restore on shared output."
+                ),
             )
         } else {
-            "BYPASSED: DIRECT OUTPUT (BIT-PERFECT) PLAYS THE FILE AS IT IS. EQ AND CROSSFADE ARE LOCKED OFF."
-                .to_owned()
+            theme::hud(
+                "BYPASSED: DIRECT OUTPUT (BIT-PERFECT) PLAYS THE FILE AS IT IS. EQ AND CROSSFADE ARE LOCKED OFF.",
+            )
+            .into_owned()
         };
         col = col.push(
             container(
                 text(banner)
-                    .size(9)
+                    .size(theme::t().pick(9.0, 11.0))
                     .font(bold())
-                    .color(theme::t().active)
+                    .color(theme::t().caution)
                     .wrapping(text::Wrapping::Word),
             )
             .padding(Padding {
@@ -714,7 +778,9 @@ fn eq_tab<'a>(app: &'a App) -> Element<'a, Message> {
         );
     }
     let switch = button(
-        container(text(if on { "ON" } else { "OFF" }).size(10))
+        container(
+            text(theme::hud(if on { "ON" } else { "OFF" })).size(theme::t().pick(10.0, 12.0)),
+        )
             .align_y(Alignment::Center)
             .height(Length::Fill),
     )
@@ -753,7 +819,7 @@ fn eq_tab<'a>(app: &'a App) -> Element<'a, Message> {
         };
         Element::from(
             button(
-                container(text(label).size(10))
+                container(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)))
                     .width(Length::Fill)
                     .align_x(Alignment::Center),
             )
@@ -769,7 +835,7 @@ fn eq_tab<'a>(app: &'a App) -> Element<'a, Message> {
                 format!(
                     "OVERRIDDEN BY BIT-PERFECT (SAVED: {saved_cf}S). RESTORED ON SHARED OUTPUT."
                 ),
-                theme::t().active,
+                theme::t().caution,
             )
         } else {
             (
@@ -958,7 +1024,7 @@ fn output_tab<'a>(app: &'a App) -> Element<'a, Message> {
         rg_row,
         rg_hint,
         if rg_locked {
-            theme::t().active
+            theme::t().caution
         } else {
             theme::t().positive
         },
@@ -971,7 +1037,7 @@ fn output_tab<'a>(app: &'a App) -> Element<'a, Message> {
                     "OVERRIDDEN BY BIT-PERFECT (SAVED: {}).",
                     saved_rg.as_str().to_ascii_uppercase()
                 ),
-                theme::t().active,
+                theme::t().caution,
                 4.0,
                 8.0,
             ));

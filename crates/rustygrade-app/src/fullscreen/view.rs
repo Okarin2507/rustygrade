@@ -17,9 +17,51 @@ fn fs_icon_btn_style(_t: &iced::Theme, status: button::Status) -> button::Style 
     button::Style {
         background: hovered.then(|| Background::Color(theme::with_alpha(theme::t().on_media, 0.08))),
         text_color: theme::t().on_media_soft,
-        border: Border::default(),
+        border: Border {
+            radius: theme::t().pick(0.0, theme::t().radius.icon).into(),
+            ..Border::default()
+        },
         ..Default::default()
     }
+}
+
+/// Cover art over the artwork backdrop. The placeholder is drawn from media tokens: in Material light
+/// the surface tokens are light and would clash with the dark backdrop.
+fn media_cover<'a>(
+    handle: Option<&image::Handle>,
+    size: f32,
+    radius: f32,
+    accent: Color,
+    monogram: &str,
+) -> Element<'a, Message> {
+    if handle.is_some() || !theme::t().is_material() {
+        return crate::covers_ui::render_cover(handle, size, radius, accent, monogram);
+    }
+    let ch: String = monogram
+        .trim()
+        .chars()
+        .next()
+        .unwrap_or('♪')
+        .to_uppercase()
+        .collect();
+    container(
+        text(ch)
+            .size((size * 0.36).clamp(11.0, 46.0))
+            .color(theme::with_alpha(accent, 0.72)),
+    )
+    .width(Length::Fixed(size))
+    .height(Length::Fixed(size))
+    .align_x(Alignment::Center)
+    .align_y(Alignment::Center)
+    .style(move |_t| container::Style {
+        background: Some(Background::Color(theme::with_alpha(theme::t().on_media, 0.10))),
+        border: Border {
+            radius: radius.into(),
+            ..Border::default()
+        },
+        ..Default::default()
+    })
+    .into()
 }
 
 fn round_btn<'a>(icon: Element<'a, Message>, msg: Message) -> Element<'a, Message> {
@@ -39,7 +81,10 @@ fn round_btn<'a>(icon: Element<'a, Message>, msg: Message) -> Element<'a, Messag
                 Color::TRANSPARENT
             },
         )),
-        border: Border::default(),
+        border: Border {
+            radius: theme::t().pick(0.0, theme::t().radius.icon).into(),
+            ..Border::default()
+        },
         ..Default::default()
     })
     .on_press(msg)
@@ -95,7 +140,7 @@ pub(super) fn content<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     let album_upper = app
         .current_track
         .as_ref()
-        .map(|t| t.album.to_uppercase())
+        .map(|t| theme::caps(&t.album))
         .unwrap_or_default();
     let header = row![
         round_btn(
@@ -188,12 +233,14 @@ fn glass_surface(glow: Color, alpha: f32) -> Color {
 
 fn glass_frame_style(glow: Color) -> impl Fn(&iced::Theme) -> container::Style {
     move |_t| container::Style {
-        background: Some(Background::Color(glass_surface(glow, 0.24))),
-        border: Border {
-            color: theme::with_alpha(theme::t().on_media, 0.10),
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        background: Some(Background::Color(glass_surface(
+            glow,
+            theme::t().pick(0.24, 0.32),
+        ))),
+        border: theme::surface_border(
+            theme::with_alpha(theme::t().on_media, 0.10),
+            theme::t().radius.panel,
+        ),
         shadow: Shadow {
             color: theme::with_alpha(theme::t().shadow, 0.30),
             offset: Vector::new(0.0, 10.0),
@@ -270,11 +317,11 @@ fn build_quality_info(
 
     let (status_label, status_color, is_perfect) = match bit_perfect_kind {
         BitPerfectKind::Perfect => ("BIT-PERFECT", theme::t().media_positive, true),
-        BitPerfectKind::NotPerfect => ("NOT BIT-PERFECT", theme::t().media_active, false),
-        BitPerfectKind::Direct => ("DIRECT OUTPUT", theme::t().media_active, false),
+        BitPerfectKind::NotPerfect => ("NOT BIT-PERFECT", theme::t().media_caution, false),
+        BitPerfectKind::Direct => ("DIRECT OUTPUT", theme::t().media_caution, false),
         BitPerfectKind::Unknown | BitPerfectKind::Inactive => {
             if direct_active {
-                ("DIRECT OUTPUT", theme::t().media_active, false)
+                ("DIRECT OUTPUT", theme::t().media_caution, false)
             } else {
                 ("SHARED OUTPUT", theme::with_alpha(theme::t().on_media, 0.80), false)
             }
@@ -313,8 +360,8 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
     let status_inner: Element<'a, Message> = if info.is_perfect {
         row![
             bit_perfect_mark(theme::t().media_positive),
-            text(info.status_label)
-                .size(9)
+            text(theme::hud(info.status_label))
+                .size(theme::t().pick(9.0, 11.0))
                 .font(crate::views::bold())
                 .color(info.status_color),
         ]
@@ -322,8 +369,8 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
         .align_y(Alignment::Center)
         .into()
     } else {
-        text(info.status_label)
-            .size(9)
+        text(theme::hud(info.status_label))
+            .size(theme::t().pick(9.0, 11.0))
             .font(crate::views::bold())
             .color(info.status_color)
             .into()
@@ -344,11 +391,7 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
         .padding([2, 7])
         .style(move |_t| container::Style {
             background: Some(Background::Color(pill_bg)),
-            border: Border {
-                color: pill_border,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(pill_border, theme::t().radius.tag),
             ..Default::default()
         });
 
@@ -357,7 +400,7 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
     } else {
         row![
             text(info.spec)
-                .size(10)
+                .size(theme::t().pick(10.0, 12.0))
                 .font(crate::views::bold())
                 .color(theme::with_alpha(theme::t().on_media, 0.62)),
             pill,
@@ -460,34 +503,45 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
     .padding(if layout.compact { 8.0 } else { 10.0 })
     .width(inner)
     .height(inner);
-    let cover_inner = crate::covers_ui::render_cover(cover_handle, inner, 0.0, accent, title);
-    let picture = container(stack![cover_inner, cover_reticle].width(inner).height(inner))
+    let material = theme::t().is_material();
+    let cover_radius = theme::t().pick(0.0, theme::t().radius.panel);
+    let cover_inner = media_cover(cover_handle, inner, cover_radius, accent, title);
+    let cover_stack = if material {
+        stack![cover_inner]
+    } else {
+        stack![cover_inner, cover_reticle]
+    };
+    let picture = container(cover_stack.width(inner).height(inner))
         .width(framed_side)
         .height(framed_side)
         .padding(1)
-        .style(|_t| container::Style {
-            background: Some(Background::Color(theme::t().media_line)),
-            border: Border {
-                color: theme::with_alpha(theme::t().on_media, 0.36),
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+        .style(move |_t| container::Style {
+            background: (!material).then(|| Background::Color(theme::t().media_line)),
+            border: theme::surface_border(
+                theme::with_alpha(theme::t().on_media, 0.36),
+                cover_radius,
+            ),
             ..Default::default()
         });
-    let framed = stack![
-        container(frame_offset).padding(Padding {
-            top: offset * 2.0,
-            left: offset,
-            right: 0.0,
-            bottom: 0.0,
-        }),
-        container(picture).padding(Padding {
-            top: offset,
-            left: 0.0,
-            right: offset,
-            bottom: offset,
-        }),
-    ]
+    let picture_slot = container(picture).padding(Padding {
+        top: offset,
+        left: 0.0,
+        right: offset,
+        bottom: offset,
+    });
+    let framed = if material {
+        stack![picture_slot]
+    } else {
+        stack![
+            container(frame_offset).padding(Padding {
+                top: offset * 2.0,
+                left: offset,
+                right: 0.0,
+                bottom: 0.0,
+            }),
+            picture_slot,
+        ]
+    }
     .width(layout.block_h)
     .height(layout.block_h + offset);
 
@@ -502,9 +556,9 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
         crate::views::SeekStripSpec {
             height: 14.0,
             track_h: 4.0,
-            fill: theme::t().on_media,
+            fill: theme::t().pick(theme::t().on_media, theme::t().media_accent),
             track: theme::with_alpha(theme::t().on_media, 0.22),
-            knob: Some(theme::t().on_media),
+            knob: Some(theme::t().pick(theme::t().on_media, theme::t().media_accent)),
         },
     );
 
@@ -570,10 +624,10 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
         column![
             seek,
             row![
-                text(format_mm_ss(pos)).size(11).color(time_color),
+                text(format_mm_ss(pos)).size(theme::t().pick(11.0, 12.0)).color(time_color),
                 space::horizontal(),
                 text(format_mm_ss(app.duration_s))
-                    .size(11)
+                    .size(theme::t().pick(11.0, 12.0))
                     .color(time_color),
             ],
         ]
@@ -603,7 +657,11 @@ fn tab_btn<'a>(
     accent: Color,
     msg: Message,
 ) -> Element<'a, Message> {
-    let label_box = container(text(label).size(11).font(crate::views::bold())).padding(Padding {
+    let label_box = container(
+        text(theme::hud(label))
+            .size(theme::t().pick(11.0, 13.0))
+            .font(crate::views::bold()),
+    ).padding(Padding {
         top: 11.0,
         right: 0.0,
         bottom: 11.0,
@@ -618,7 +676,10 @@ fn tab_btn<'a>(
             } else {
                 Color::TRANSPARENT
             })),
-            border: Border::default(),
+            border: Border {
+                radius: theme::t().pick(0.0, 2.0).into(),
+                ..Border::default()
+            },
             ..Default::default()
         });
     button(stack![
@@ -656,7 +717,10 @@ fn queue_row_style(
     button::Style {
         background: hovered.then(|| Background::Color(theme::with_alpha(theme::t().on_media, 0.08))),
         text_color: theme::t().on_media,
-        border: Border::default(),
+        border: Border {
+            radius: theme::t().radius.row.into(),
+            ..Border::default()
+        },
         ..Default::default()
     }
 }
@@ -691,27 +755,31 @@ fn panel<'a>(
             };
             crate::views::orbit_tooltip(
                 container(
-                    row![
-                        container(space::horizontal())
-                            .width(4)
-                            .height(4)
-                            .style(theme::fill_style(src_col)),
-                        text(src_label)
-                            .size(9)
-                            .font(crate::views::bold())
-                            .color(src_col),
-                    ]
-                    .spacing(5)
-                    .align_y(Alignment::Center),
+                    {
+                        let mut r = row![].spacing(5).align_y(Alignment::Center);
+                        if !theme::t().is_material() {
+                            r = r.push(
+                                container(space::horizontal())
+                                    .width(4)
+                                    .height(4)
+                                    .style(theme::fill_style(src_col)),
+                            );
+                        }
+                        r.push(
+                            text(theme::hud(src_label))
+                                .size(theme::t().pick(9.0, 11.0))
+                                .font(crate::views::bold())
+                                .color(src_col),
+                        )
+                    },
                 )
                 .padding([2, 7])
                 .style(move |_t| container::Style {
                     background: Some(Background::Color(theme::with_alpha(src_col, 0.12))),
-                    border: Border {
-                        color: theme::with_alpha(src_col, 0.36),
-                        width: 1.0,
-                        radius: 0.0.into(),
-                    },
+                    border: theme::surface_border(
+                        theme::with_alpha(src_col, 0.36),
+                        theme::t().radius.tag,
+                    ),
                     ..Default::default()
                 }),
                 src_tip.to_owned(),
@@ -722,8 +790,8 @@ fn panel<'a>(
             space::horizontal().width(0).into()
         }
     } else {
-        text(crate::views::fmt_tracks(upcoming_total))
-            .size(10)
+        text(theme::hud(crate::views::fmt_tracks(upcoming_total)))
+            .size(theme::t().pick(10.0, 12.0))
             .color(theme::with_alpha(theme::t().on_media, 0.45))
             .into()
     };
@@ -759,7 +827,10 @@ fn panel<'a>(
     })
     .width(Length::Fill)
     .style(|_t| container::Style {
-        background: Some(Background::Color(theme::with_alpha(theme::t().on_media, 0.035))),
+        background: Some(Background::Color(theme::t().pick(
+            theme::with_alpha(theme::t().on_media, 0.035),
+            Color::TRANSPARENT,
+        ))),
         border: Border::default(),
         ..Default::default()
     });
@@ -805,7 +876,7 @@ fn panel<'a>(
                             )
                             .width(18)
                             .align_x(Alignment::Center),
-                            crate::covers_ui::render_cover(cover, 32.0, 0.0, accent, &t.title),
+                            media_cover(cover, 32.0, theme::t().radius.cover, accent, &t.title),
                             column![
                                 text(crate::pages::fit(&t.title, text_max_w, 12.0).into_owned())
                                     .size(12)
@@ -840,11 +911,11 @@ fn panel<'a>(
         if upcoming_total > crate::popups::QUEUE_ROWS {
             list = list.push(
                 container(
-                    text(format!(
+                    text(theme::hud(format!(
                         "+{} MORE",
                         upcoming_total - crate::popups::QUEUE_ROWS
-                    ))
-                    .size(10)
+                    )))
+                    .size(theme::t().pick(10.0, 12.0))
                     .color(theme::with_alpha(theme::t().on_media, 0.45)),
                 )
                 .width(Length::Fill)

@@ -1,6 +1,6 @@
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, image, row, scrollable, space, text, text_input};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
+use iced::{Alignment, Background, Color, Element, Length, Padding};
 
 use super::bold;
 use super::widgets::tag_chip;
@@ -12,7 +12,12 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     const COLS: usize = 5;
     const THUMB: f32 = 116.0;
     let field_label =
-        |label: &'static str| text(label).size(9).font(bold()).color(theme::t().text_mute);
+        |label: &'static str| {
+        text(theme::hud(label))
+            .size(theme::t().pick(9.0, 11.0))
+            .font(bold())
+            .color(theme::t().text_mute)
+    };
     let busy = p.downloading;
     let input = |value: &str, on: fn(String) -> Message| {
         let t = text_input(&theme::hud(""), value)
@@ -41,11 +46,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
                     theme::t().surface_deep
                 },
             )),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::control_border(theme::t().line, theme::t().radius.control),
             text_color: theme::t().text,
             ..Default::default()
         })
@@ -71,9 +72,9 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
 
     let service_state = |pending: bool, n: usize| {
         if pending {
-            "SEARCHING...".to_owned()
+            theme::hud("SEARCHING...").into_owned()
         } else {
-            format!("{n} FOUND")
+            format!("{n} {}", theme::hud("FOUND"))
         }
     };
     let mut status_items: Vec<Element<'_, Message>> = Vec::new();
@@ -84,8 +85,19 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
             } else {
                 format!("{prefix} {label}")
             };
-            status_items.push(text(tag).size(9).font(bold()).color(color).into());
-            status_items.push(text(state).size(9).color(theme::t().text_dim).into());
+            status_items.push(
+                text(tag)
+                    .size(theme::t().pick(9.0, 11.0))
+                    .font(bold())
+                    .color(color)
+                    .into(),
+            );
+            status_items.push(
+                text(state)
+                    .size(theme::t().pick(9.0, 11.0))
+                    .color(theme::t().text_dim)
+                    .into(),
+            );
         };
     if app.settings.artwork_itunes {
         push_status(
@@ -105,7 +117,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     }
     if app.settings.artwork_musicbrainz {
         let state = if !p.musicbrainz_pending && p.album.trim().is_empty() {
-            "NEEDS AN ALBUM".to_owned()
+            theme::hud("NEEDS AN ALBUM").into_owned()
         } else {
             service_state(p.musicbrainz_pending, p.musicbrainz.len())
         };
@@ -113,7 +125,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     }
     if app.settings.artwork_discogs {
         let state = if app.settings.discogs_token.trim().is_empty() {
-            "NEEDS TOKEN".to_owned()
+            theme::hud("NEEDS TOKEN").into_owned()
         } else {
             service_state(p.discogs_pending, p.discogs.len())
         };
@@ -122,7 +134,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     if status_items.is_empty() {
         status_items.push(
             text(theme::hud("> NO ONLINE APIS ENABLED IN SETTINGS"))
-                .size(9)
+                .size(theme::t().pick(9.0, 11.0))
                 .color(theme::t().warm)
                 .into(),
         );
@@ -149,8 +161,8 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
                 chips = chips.push(tag_chip("BEST MATCH", theme::t().warm));
             }
             let meta = match &c.year {
-                Some(y) => format!("{} · {y}", c.artist.to_uppercase()),
-                None => c.artist.to_uppercase(),
+                Some(y) => format!("{} · {y}", theme::caps(&c.artist)),
+                None => theme::caps(&c.artist),
             };
             let body = column![
                 container(
@@ -201,15 +213,13 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     let active_summary = active_names.join(" / ");
 
     let grid: Element<'_, Message> = if cards.is_empty() {
-        let (title, sub): (&str, String) = if p.searching() {
-            ("SCANNING_REMOTE_INDEX...", active_summary)
+        let again = theme::hud("EDIT THE QUERY AND SEARCH AGAIN").into_owned();
+        let (title, sub): (String, String) = if p.searching() {
+            (theme::hud("SCANNING_REMOTE_INDEX...").into_owned(), active_summary)
         } else if let Some(e) = &p.error {
-            (e.as_str(), "EDIT THE QUERY AND SEARCH AGAIN".to_owned())
+            (e.clone(), again)
         } else {
-            (
-                "NO COVERS FOUND",
-                "EDIT THE QUERY AND SEARCH AGAIN".to_owned(),
-            )
+            (theme::hud("NO COVERS FOUND").into_owned(), again)
         };
         container(
             column![
@@ -218,7 +228,9 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
                 } else {
                     theme::t().text_dim
                 }),
-                text(sub).size(9).color(theme::t().text_mute),
+                text(sub)
+                    .size(theme::t().pick(9.0, 11.0))
+                    .color(theme::t().text_mute),
             ]
             .spacing(6)
             .align_x(Alignment::Center),
@@ -249,7 +261,8 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
                         .scroller_width(6)
                         .spacing(6),
                 ))
-                .height(Length::Fill),
+                .height(Length::Fill)
+                .style(theme::scroll_style),
         )
     };
     let grid_h = (app.window_size.height - 260.0).clamp(220.0, 392.0);
@@ -259,11 +272,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
         .padding(10)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
 
@@ -283,7 +292,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     } else if let Some(c) = p.selected_candidate() {
         text(
             pages::fit(
-                &format!("SELECTED // {}", c.title.to_uppercase()),
+                &format!("{} // {}", theme::hud("SELECTED"), theme::caps(&c.title)),
                 330.0,
                 10.0,
             )
@@ -316,7 +325,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
             corner_color: theme::t().warm,
             width: (app.window_size.width - 48.0).clamp(360.0, 760.0),
             header_right: Some(
-                text(format!("{total} RESULTS"))
+                text(format!("{total} {}", theme::hud("RESULTS")))
                     .size(10)
                     .color(theme::t().text_mute)
                     .into(),

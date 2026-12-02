@@ -9,7 +9,7 @@ use iced::widget::{
     button, column, container, row, scrollable, space, text, text_input, tooltip,
 };
 use iced::{
-    Alignment, Background, Border, Color, Element, Length, Padding, Point, Rectangle, Size, mouse,
+    Alignment, Background, Color, Element, Length, Padding, Point, Rectangle, Size, mouse,
     window,
 };
 use rustygrade_core::{
@@ -190,12 +190,12 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
     );
     col = col.push(
         container(
-            text(if locked {
+            text(theme::hud(if locked {
                 "LOCKED BY BIT-PERFECT DIRECT OUTPUT. EXPORT REMAINS AVAILABLE."
             } else {
                 "DRAG NODES (FREQ / GAIN) · SCROLL WHEEL FOR Q · DOUBLE-CLICK NODE RESETS GAIN"
-            })
-            .size(8)
+            }))
+            .size(theme::t().pick(8.0, 10.0))
             .color(theme::t().text_hint),
         )
         .padding(Padding {
@@ -209,12 +209,12 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
     // Preamp bar
     let eff_preamp = profile.effective_preamp_db();
     let preamp_auto_btn = button(
-        text(if profile.auto_preamp {
+        text(theme::hud(if profile.auto_preamp {
             "AUTO"
         } else {
             "MANUAL"
-        })
-        .size(9)
+        }))
+        .size(theme::t().pick(9.0, 11.0))
         .font(bold()),
     )
     .padding([4, 8])
@@ -223,7 +223,10 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
 
     let preamp_controls: Element<'a, Message> = if profile.auto_preamp {
         row![
-            text(theme::hud("PREAMP")).size(9).font(bold()).color(theme::t().text_dim),
+            text(theme::hud("PREAMP"))
+                .size(theme::t().pick(9.0, 11.0))
+                .font(bold())
+                .color(theme::t().text_dim),
             orbit_tooltip(
                 preamp_auto_btn,
                 "AUTO HEADROOM COMPUTED FROM CURVE PEAK TO PREVENT CLIPPING (SQUIG.LINK STYLE)".to_owned(),
@@ -235,8 +238,8 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
                 .font(bold())
                 .color(if on { theme::t().active } else { theme::t().text_subtle }),
             space::horizontal(),
-            text(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len()))
-                .size(9)
+            text(theme::hud(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len())))
+                .size(theme::t().pick(9.0, 11.0))
                 .color(theme::t().text_mute),
         ]
         .spacing(8)
@@ -244,7 +247,10 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
         .into()
     } else {
         row![
-            text(theme::hud("PREAMP")).size(9).font(bold()).color(theme::t().text_dim),
+            text(theme::hud("PREAMP"))
+                .size(theme::t().pick(9.0, 11.0))
+                .font(bold())
+                .color(theme::t().text_dim),
             preamp_auto_btn,
             small_step_btn("-", locked, (!locked).then_some(Message::PeqPreampStep(-0.5))),
             container(
@@ -257,10 +263,10 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
             )
             .width(54),
             small_step_btn("+", locked, (!locked).then_some(Message::PeqPreampStep(0.5))),
-            text("dB").size(9).color(theme::t().text_mute),
+            text("dB").size(theme::t().pick(9.0, 11.0)).color(theme::t().text_mute),
             space::horizontal(),
-            text(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len()))
-                .size(9)
+            text(theme::hud(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len())))
+                .size(theme::t().pick(9.0, 11.0))
                 .color(theme::t().text_mute),
         ]
         .spacing(6)
@@ -281,22 +287,22 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
     // Band table header + Add Band button
     let can_add = !locked && profile.bands.len() < PEQ_MAX_BANDS;
     let table_head = row![
-        container(text("#").size(8).font(bold()).color(theme::t().text_mute))
+        container(text("#").size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
             .width(24)
             .align_x(Alignment::Center),
-        container(text(theme::hud("ON")).size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("ON")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
             .width(34)
             .align_x(Alignment::Center),
-        container(text(theme::hud("TYPE")).size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("TYPE")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
             .width(52)
             .align_x(Alignment::Center),
-        container(text(theme::hud("FREQ (HZ)")).size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("FREQ (HZ)")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
             .width(Length::FillPortion(3)),
-        container(text(theme::hud("GAIN (DB)")).size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("GAIN (DB)")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
             .width(Length::FillPortion(3)),
-        container(text("Q").size(8).font(bold()).color(theme::t().text_mute))
+        container(text("Q").size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
             .width(Length::FillPortion(2)),
-        button(text(theme::hud("+ ADD")).size(8).font(bold()))
+        button(text(theme::hud("+ ADD")).size(theme::t().pick(8.0, 10.0)).font(bold()))
             .padding([3, 8])
             .style(chip_style(false, !can_add))
             .on_press_maybe(can_add.then_some(Message::PeqAddBand)),
@@ -315,11 +321,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
             .width(Length::Fill)
             .style(|_t| container::Style {
                 background: Some(Background::Color(theme::t().surface_deep)),
-                border: Border {
-                    color: theme::t().line_soft,
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                border: theme::surface_border(theme::t().line_soft, 0.0),
                 ..Default::default()
             }),
     );
@@ -335,7 +337,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
         band_rows = band_rows.push(
             container(
                 text(theme::hud("NO FILTER BANDS — CLICK + ADD OR IMPORT A SQUIG.LINK / APO FILE"))
-                    .size(9)
+                    .size(theme::t().pick(9.0, 11.0))
                     .color(theme::t().text_mute),
             )
             .padding([14, 8])
@@ -351,7 +353,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
             let q_val = inputs.map(|s| s.q.as_str()).unwrap_or("");
 
             let num_btn = button(
-                container(text(format!("{}", i + 1)).size(9).font(bold()))
+                container(text(format!("{}", i + 1)).size(theme::t().pick(9.0, 11.0)).font(bold()))
                     .width(Length::Fill)
                     .align_x(Alignment::Center),
             )
@@ -361,7 +363,11 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
             .on_press(Message::PeqSelectBand(if selected { None } else { Some(i) }));
 
             let on_btn = button(
-                container(text(if band.enabled { "ON" } else { "OFF" }).size(8).font(bold()))
+                container(
+                    text(theme::hud(if band.enabled { "ON" } else { "OFF" }))
+                        .size(theme::t().pick(8.0, 10.0))
+                        .font(bold()),
+                )
                     .width(Length::Fill)
                     .align_x(Alignment::Center),
             )
@@ -439,26 +445,32 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
                     .padding([2, 3])
                     .width(Length::Fill)
                     .style(move |_t| container::Style {
-                        background: selected.then_some(Background::Color(theme::with_alpha(
-                            theme::t().active,
-                            0.06,
+                        background: selected.then_some(Background::Color(theme::t().pick(
+                            theme::with_alpha(theme::t().active, 0.06),
+                            theme::t().active_container,
                         ))),
-                        border: Border {
-                            color: if selected {
-                                theme::with_alpha(theme::t().active, 0.35)
+                        border: theme::surface_border(
+                            if selected {
+                                theme::t().pick(
+                                    theme::with_alpha(theme::t().active, 0.35),
+                                    Color::TRANSPARENT,
+                                )
                             } else {
                                 Color::TRANSPARENT
                             },
-                            width: 1.0,
-                            radius: 0.0.into(),
-                        },
+                            theme::t().radius.row,
+                        ),
                         ..Default::default()
                     }),
             );
         }
     }
     col = col.push(
-        container(scrollable(band_rows).height(Length::Shrink))
+        container(
+            scrollable(band_rows)
+                .height(Length::Shrink)
+                .style(theme::scroll_style),
+        )
             .max_height(180.0)
             .width(Length::Fill),
     );
@@ -1093,7 +1105,7 @@ fn small_action_btn<'a>(
     locked: bool,
     msg: Option<Message>,
 ) -> Element<'a, Message> {
-    button(text(label).size(9).font(bold()))
+    button(text(theme::hud(label)).size(theme::t().pick(9.0, 11.0)).font(bold()))
         .padding([5, 10])
         .style(chip_style(accent, locked))
         .on_press_maybe(msg)
@@ -1122,14 +1134,14 @@ fn chip_style(active: bool, locked: bool) -> impl Fn(&iced::Theme, button::Statu
         let hover = !locked && matches!(s, button::Status::Hovered);
         button::Style {
             background: Some(Background::Color(if active {
-                theme::t().active
+                theme::t().pick(theme::t().active, theme::t().active_container)
             } else if hover {
-                theme::t().line_soft
+                theme::t().pick(theme::t().line_soft, theme::t().hover)
             } else {
                 theme::t().raised
             })),
             text_color: if active {
-                theme::t().on_fill
+                theme::t().pick(theme::t().on_fill, theme::t().on_active_container)
             } else if locked {
                 theme::t().text_mute
             } else if hover {
@@ -1137,11 +1149,10 @@ fn chip_style(active: bool, locked: bool) -> impl Fn(&iced::Theme, button::Statu
             } else {
                 theme::t().text_subtle
             },
-            border: Border {
-                color: if active { theme::t().active } else { theme::t().line },
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::control_border(
+                if active { theme::t().active_border } else { theme::t().line },
+                theme::t().radius.control,
+            ),
             ..Default::default()
         }
     }
@@ -1152,16 +1163,15 @@ fn type_chip_style(locked: bool) -> impl Fn(&iced::Theme, button::Status) -> but
         let hover = !locked && matches!(s, button::Status::Hovered);
         button::Style {
             background: Some(Background::Color(if hover {
-                theme::t().line_soft
+                theme::t().pick(theme::t().line_soft, theme::t().hover)
             } else {
                 theme::t().surface_deep
             })),
             text_color: if locked { theme::t().text_mute } else { theme::t().positive },
-            border: Border {
-                color: if hover { theme::t().positive } else { theme::t().line },
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::control_border(
+                if hover { theme::t().positive } else { theme::t().line },
+                theme::t().radius.control,
+            ),
             ..Default::default()
         }
     }
@@ -1175,24 +1185,27 @@ fn band_num_style(
         let hover = matches!(s, button::Status::Hovered);
         button::Style {
             background: Some(Background::Color(if selected {
-                theme::t().warm
+                theme::t().pick(theme::t().warm, theme::t().active_container)
             } else if hover {
-                theme::t().line_soft
+                theme::t().pick(theme::t().line_soft, theme::t().hover)
             } else {
                 theme::t().surface_deep
             })),
             text_color: if selected {
-                theme::t().on_fill
+                theme::t().pick(theme::t().on_fill, theme::t().on_active_container)
             } else if active {
                 theme::t().active
             } else {
                 theme::t().text_mute
             },
-            border: Border {
-                color: if selected { theme::t().warm } else { theme::t().line },
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::control_border(
+                if selected {
+                    theme::t().pick(theme::t().warm, theme::t().active_border)
+                } else {
+                    theme::t().line
+                },
+                theme::t().radius.control,
+            ),
             ..Default::default()
         }
     }
@@ -1211,11 +1224,10 @@ fn delete_chip_style(_t: &iced::Theme, s: button::Status) -> button::Style {
         } else {
             theme::t().text_mute
         },
-        border: Border {
-            color: if hover { theme::t().warm } else { theme::t().line },
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::control_border(
+            if hover { theme::t().warm } else { theme::t().line },
+            theme::t().radius.control,
+        ),
         ..Default::default()
     }
 }
@@ -1223,12 +1235,17 @@ fn delete_chip_style(_t: &iced::Theme, s: button::Status) -> button::Style {
 fn peq_input_style(_t: &iced::Theme, status: text_input::Status) -> text_input::Style {
     let focused = matches!(status, text_input::Status::Focused { .. });
     text_input::Style {
-        background: Background::Color(theme::t().surface_deep),
-        border: Border {
-            color: if focused { theme::t().active } else { theme::t().line },
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        background: Background::Color(
+            theme::t().pick(theme::t().surface_deep, theme::t().field),
+        ),
+        border: theme::control_border(
+            if focused {
+                theme::t().active
+            } else {
+                theme::t().pick(theme::t().line, Color::TRANSPARENT)
+            },
+            theme::t().radius.field,
+        ),
         icon: theme::t().text_mute,
         placeholder: theme::t().text_mute,
         value: theme::t().text,

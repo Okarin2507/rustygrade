@@ -1,5 +1,5 @@
 use iced::widget::{button, column, container, image, row, space, text, text_input};
-use iced::{Alignment, Background, Border, Element, Length};
+use iced::{Alignment, Background, Element, Length};
 
 use super::bold;
 use crate::{App, Message, TagDraft, TagField, dialogs, icons, pages, theme};
@@ -26,7 +26,12 @@ fn tag_input<'a>(
 
 pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element<'a, Message> {
     let field_label =
-        |label: &'static str| text(label).size(9).font(bold()).color(theme::t().text_mute);
+        |label: &'static str| {
+        text(theme::hud(label))
+            .size(theme::t().pick(9.0, 11.0))
+            .font(bold())
+            .color(theme::t().text_mute)
+    };
     let cover_handle = draft
         .cover_preview
         .as_deref()
@@ -47,16 +52,17 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         .align_y(Alignment::Center)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().line_soft)),
-            border: Border {
-                color: theme::t().line_strong,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line_strong, theme::t().radius.cover),
             ..Default::default()
         });
 
     let outline_btn = |label: &'static str, msg: Option<Message>| {
-        let b = button(text(label).size(10).font(bold()).color(theme::t().text))
+        let b = button(
+            text(theme::hud(label))
+                .size(theme::t().pick(10.0, 12.0))
+                .font(bold())
+                .color(theme::t().text),
+        )
             .padding([6, 8])
             .width(Length::Fill)
             .style(|_t, st| button::Style {
@@ -67,11 +73,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
                         theme::t().surface_deep
                     },
                 )),
-                border: Border {
-                    color: theme::t().line,
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                border: theme::control_border(theme::t().line, theme::t().radius.control),
                 text_color: theme::t().text,
                 ..Default::default()
             });
@@ -97,13 +99,13 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
     );
 
     let cover_note = if draft.fetching.is_some() {
-        "ITUNES / MUSICBRAINZ".to_owned()
+        theme::hud("ITUNES / MUSICBRAINZ").into_owned()
     } else if let (Some(_), Some(src)) = (&draft.new_cover, draft.cover_source) {
-        format!("FOUND ON {src}")
+        theme::hud(format!("FOUND ON {src}")).into_owned()
     } else if draft.new_cover.is_some() {
-        "NEW COVER SELECTED".to_owned()
+        theme::hud("NEW COVER SELECTED").into_owned()
     } else if draft.remove_cover {
-        "COVER WILL BE REMOVED".to_owned()
+        theme::hud("COVER WILL BE REMOVED").into_owned()
     } else {
         String::new()
     };
@@ -111,7 +113,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         .spacing(8)
         .width(168);
     if !cover_note.is_empty() {
-        left_col = left_col.push(text(cover_note).size(9).color(theme::t().text_hint));
+        left_col = left_col.push(text(cover_note).size(theme::t().pick(9.0, 11.0)).color(theme::t().text_hint));
     }
 
     let mut fields = column![].spacing(4).width(Length::Fill);
@@ -130,7 +132,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         .push(space::vertical().height(6))
         .push(field_label("ALBUM ARTIST"))
         .push(tag_input(
-            "EMPTY: THE TRACK ARTISTS DECIDE",
+            &theme::hud("EMPTY: THE TRACK ARTISTS DECIDE"),
             &draft.album_artist,
             TagField::AlbumArtist,
             editable,
@@ -168,10 +170,10 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
     }
     fields = fields.push(num_row);
     if draft.is_track {
-        let lyric_info = draft
-            .lyrics_status
-            .as_deref()
-            .unwrap_or("LRCLIB / NETEASE / KUGOU / LYRICS.OVH");
+        let lyric_info = draft.lyrics_status.as_ref().map_or_else(
+            || theme::hud("LRCLIB / NETEASE / KUGOU / LYRICS.OVH").into_owned(),
+            Clone::clone,
+        );
         let lyric_col = if draft.pending_lyrics.is_some() {
             theme::t().active
         } else if draft.lyrics_status.is_some() {
@@ -182,7 +184,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         let mut lyric_actions = row![].spacing(6).align_y(Alignment::Center);
         if draft.pending_lyrics.is_some() {
             lyric_actions = lyric_actions.push(
-                button(text(theme::hud("CLEAR")).size(9).font(bold()).color(theme::t().text_dim))
+                button(text(theme::hud("CLEAR")).size(theme::t().pick(9.0, 11.0)).font(bold()).color(theme::t().text_dim))
                     .padding([5, 8])
                     .style(theme::ghost_button_style(false))
                     .on_press_maybe(editable.then_some(Message::TagClearStagedLyrics)),
@@ -218,11 +220,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         .width(Length::Fill)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
         fields = fields
@@ -231,7 +229,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
     }
     fields = fields.push(space::vertical().height(8)).push(
         text(theme::hud("WRITTEN INTO THE FILES. ONLY CHANGED FIELDS ARE WRITTEN."))
-            .size(9)
+            .size(theme::t().pick(9.0, 11.0))
             .color(theme::t().text_hint),
     );
     if let Some(status) = &app.tag_status {

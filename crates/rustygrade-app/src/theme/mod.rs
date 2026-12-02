@@ -180,20 +180,27 @@ pub fn nav_item_style(
     accent: Color,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
+        let t = t();
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
             background: Some(Background::Color(if active {
-                with_alpha(accent, 0.10)
+                t.pick(with_alpha(accent, 0.10), t.active_container)
             } else if hovered {
-                with_alpha(t().state_layer, 0.05)
+                with_alpha(t.state_layer, t.pick(0.05, 0.08))
             } else {
                 Color::TRANSPARENT
             })),
-            text_color: if active || hovered { t().text } else { t().text_dim },
+            text_color: if active {
+                t.pick(t.text, t.on_active_container)
+            } else if hovered {
+                t.text
+            } else {
+                t.text_dim
+            },
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: t().radius.none.into(),
+                radius: t.radius.row.into(),
             },
             ..Default::default()
         }
@@ -420,9 +427,11 @@ mod tests {
     #[test]
     fn resolve_follows_settings_system_preference_and_override() {
         let pal = CoverPalette::ORBIT_DEFAULT;
-        let mut s = AppSettings::default();
         // Lonetrail is dark whatever the preference says.
-        s.color_scheme = ColorSchemePref::Light;
+        let mut s = AppSettings {
+            color_scheme: ColorSchemePref::Light,
+            ..AppSettings::default()
+        };
         assert_eq!(resolve(&s, None, false, pal), Tokens::LONETRAIL);
 
         s.ui_theme = UiTheme::Material;

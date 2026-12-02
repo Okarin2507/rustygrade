@@ -205,6 +205,8 @@ pub struct Tokens {
     pub on_media_accent: Color,
     /// [`Self::active`] over artwork.
     pub media_active: Color,
+    /// [`Self::caution`] over artwork.
+    pub media_caution: Color,
     /// [`Self::positive`] over artwork.
     pub media_positive: Color,
 
@@ -290,6 +292,7 @@ impl Tokens {
         media_accent: rgb8(0xFF, 0x6B, 0x35),
         on_media_accent: Color::BLACK,
         media_active: Color::from_rgb(232.0 / 255.0, 192.0 / 255.0, 96.0 / 255.0),
+        media_caution: Color::from_rgb(232.0 / 255.0, 192.0 / 255.0, 96.0 / 255.0),
         media_positive: Color::from_rgb(79.0 / 255.0, 214.0 / 255.0, 190.0 / 255.0),
 
         radius: Radii::LONETRAIL,
@@ -398,6 +401,7 @@ impl Tokens {
             media_accent: c(media.primary),
             on_media_accent: c(media.on_primary),
             media_active: c(media.primary),
+            media_caution: c(media.tertiary),
             media_positive: c(media.primary),
 
             radius: Radii::MATERIAL,
@@ -445,7 +449,7 @@ color_roles!(
     on_menu_selected, field, section_head, switch_on, switch_on_border, switch_on_handle,
     switch_off, switch_off_border, switch_off_handle, active, positive, warm, caution, starlight,
     danger, state_layer, shadow, scrim, on_media, on_media_soft, on_media_dim, media_line,
-    media_surface, media_base, media_accent, on_media_accent, media_active, media_positive,
+    media_surface, media_base, media_accent, on_media_accent, media_active, media_caution, media_positive,
 );
 
 thread_local! {

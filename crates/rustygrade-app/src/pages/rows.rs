@@ -31,7 +31,7 @@ fn mini_eq_glyph<'a>(color: Color) -> Element<'a, Message> {
 pub(super) fn disc_header<'a>(disc: i32) -> Element<'a, Message> {
     row![
         icons::icon("disc", 16.0, theme::t().text_subtle),
-        text(format!("DISC {disc}"))
+        text(theme::hud(format!("DISC {disc}")).into_owned())
             .size(13)
             .font(bold())
             .color(theme::t().text_soft),
@@ -82,7 +82,7 @@ pub(crate) fn track_row<'a>(
     let edge = container(space::horizontal())
         .width(2)
         .height(42)
-        .style(theme::fill_style(if active {
+        .style(theme::fill_style(if active && !theme::t().is_material() {
             accent
         } else {
             Color::TRANSPARENT
@@ -100,7 +100,7 @@ pub(crate) fn track_row<'a>(
             track.cover_thumb_path.as_deref(),
             track.cover_full_path.as_deref(),
         ]);
-        body = body.push(render_cover(cover, 42.0, 0.0, accent, &track.title));
+        body = body.push(render_cover(cover, 42.0, theme::t().radius.cover, accent, &track.title));
     }
 
     // Reserve a single aligned 58 px action zone (`heart` [26] + spacing [4] + `more` [28])
@@ -122,7 +122,7 @@ pub(crate) fn track_row<'a>(
                     .font(bold())
                     .color(if active { accent } else { theme::t().text })
                     .wrapping(Wrapping::None),
-                text(fit(&track.artist.to_uppercase(), 760.0, 12.0).into_owned())
+                text(fit(&theme::caps(&track.artist), 760.0, 12.0).into_owned())
                     .size(12)
                     .color(theme::t().text_mute)
                     .wrapping(Wrapping::None),

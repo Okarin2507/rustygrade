@@ -30,7 +30,7 @@ use iced::advanced::renderer::{self, Quad};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget, overlay};
 use iced::{
-    Background, Border, Color, Element, Event, Length, Point, Rectangle, Size, Vector, keyboard,
+    Background, Color, Element, Event, Length, Point, Rectangle, Size, Vector, keyboard,
     mouse, window,
 };
 
@@ -840,14 +840,13 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Reorder<'_, Messa
                     width: bounds.width,
                     height: h,
                 },
-                border: Border {
-                    color: Color {
+                border: crate::theme::control_border(
+                    Color {
                         a: 0.35,
                         ..self.accent
                     },
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                    crate::theme::t().radius.row,
+                ),
                 ..Quad::default()
             },
             Background::Color(Color {
@@ -868,11 +867,10 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Reorder<'_, Messa
                     r.fill_quad(
                         Quad {
                             bounds: b,
-                            border: Border {
-                                color: self.accent,
-                                width: 1.0,
-                                radius: 0.0.into(),
-                            },
+                            border: crate::theme::surface_border(
+                                self.accent,
+                                crate::theme::t().radius.row,
+                            ),
                             shadow: iced::Shadow {
                                 color: crate::theme::with_alpha(crate::theme::t().shadow, 0.5),
                                 offset: Vector::new(0.0, 6.0),

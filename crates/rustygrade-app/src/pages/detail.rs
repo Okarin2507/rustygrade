@@ -56,6 +56,7 @@ pub fn detail_page<'a>(
         app.detail_tint_alpha()
     };
     let name_for_cover = spec.title.clone();
+    let cover_radius = theme::t().radius.panel;
 
     let frame_offset = container(space::horizontal())
         .width(224)
@@ -74,7 +75,11 @@ pub fn detail_page<'a>(
             .height(222)
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
-            .style(|_t| container::Style {
+            .style(move |_t| container::Style {
+                border: Border {
+                    radius: cover_radius.into(),
+                    ..Border::default()
+                },
                 background: Some(Background::Gradient(
                     iced::gradient::Linear::new(Radians(std::f32::consts::FRAC_PI_4 * 3.0))
                         .add_stop(0.0, Color::from_rgb8(0x45, 0x0A, 0xF5))
@@ -86,7 +91,7 @@ pub fn detail_page<'a>(
             })
             .into()
     } else if let Some(pid) = spec.change_cover_playlist {
-        let base_cov = render_cover(spec.cover, 222.0, 0.0, accent, &name_for_cover);
+        let base_cov = render_cover(spec.cover, 222.0, cover_radius, accent, &name_for_cover);
         let overlay_btn = button(
             container(
                 column![
@@ -102,10 +107,13 @@ pub fn detail_page<'a>(
             .align_y(Alignment::Center),
         )
         .padding(0)
-        .style(|_t, _s| button::Style {
+        .style(move |_t, _s| button::Style {
             background: Some(Background::Color(theme::with_alpha(theme::t().scrim, 0.6))),
             text_color: theme::t().on_media,
-            border: Border::default(),
+            border: Border {
+                radius: cover_radius.into(),
+                ..Border::default()
+            },
             ..Default::default()
         })
         .on_press(Message::PickPlaylistCover(pid));
@@ -117,7 +125,7 @@ pub fn detail_page<'a>(
             None => hover(base_cov, overlay_btn),
         }
     } else {
-        render_cover(spec.cover, 222.0, 0.0, accent, &name_for_cover)
+        render_cover(spec.cover, 222.0, cover_radius, accent, &name_for_cover)
     };
 
     let dot4 = |ax: Alignment, ay: Alignment| {
@@ -155,45 +163,63 @@ pub fn detail_page<'a>(
     .width(222)
     .height(222);
 
-    let picture =
-        container(stack![cover_inner, cover_reticle].width(222).height(222)).style(|_t| {
-            container::Style {
-                background: Some(Background::Color(theme::t().line_soft)),
-                border: Border {
-                    color: theme::t().text_subtle,
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
-                ..Default::default()
-            }
-        });
-    let cover = stack![
-        container(frame_offset).padding(Padding {
-            top: 8.0,
-            left: 8.0,
-            right: 0.0,
-            bottom: 0.0
-        }),
-        container(picture).padding(Padding {
-            top: 0.0,
-            left: 0.0,
-            right: 8.0,
-            bottom: 8.0
-        }),
-    ]
-    .width(232)
-    .height(232);
+    let picture_border = Border {
+        color: theme::t().text_subtle,
+        width: theme::t().pick(1.0, 0.0),
+        radius: cover_radius.into(),
+    };
+    let picture_inner: Element<'a, Message> = if theme::t().is_material() {
+        cover_inner
+    } else {
+        stack![cover_inner, cover_reticle].width(222).height(222).into()
+    };
+    let picture = container(picture_inner).style(move |_t| container::Style {
+        background: Some(Background::Color(theme::t().line_soft)),
+        border: picture_border,
+        ..Default::default()
+    });
+    let cover: Element<'a, Message> = if theme::t().is_material() {
+        container(picture)
+            .padding(Padding {
+                top: 0.0,
+                left: 0.0,
+                right: 10.0,
+                bottom: 10.0,
+            })
+            .width(232)
+            .height(232)
+            .into()
+    } else {
+        stack![
+            container(frame_offset).padding(Padding {
+                top: 8.0,
+                left: 8.0,
+                right: 0.0,
+                bottom: 0.0
+            }),
+            container(picture).padding(Padding {
+                top: 0.0,
+                left: 0.0,
+                right: 8.0,
+                bottom: 8.0
+            }),
+        ]
+        .width(232)
+        .height(232)
+        .into()
+    };
 
-    let title = spec.title.to_uppercase();
+    let title = theme::caps(&spec.title);
     let title_el = responsive(move |size| {
         let n = title.chars().count() as f32;
         let fits = |sz: f32, lines: f32| n * sz * 0.66 <= size.width * lines;
-        let (sz, lines) = if fits(60.0, 2.0) {
-            (60.0, 2.0)
-        } else if fits(46.0, 3.0) {
-            (46.0, 3.0)
+        let (big, mid, small) = theme::t().pick((60.0, 46.0, 36.0), (45.0, 36.0, 28.0));
+        let (sz, lines) = if fits(big, 2.0) {
+            (big, 2.0)
+        } else if fits(mid, 3.0) {
+            (mid, 3.0)
         } else {
-            (36.0, 3.0)
+            (small, 3.0)
         };
         container(
             container(
@@ -269,8 +295,8 @@ pub fn detail_page<'a>(
     ];
     let chip_row = row![
         container(
-            text(spec.chip.to_owned())
-                .size(9)
+            text(theme::hud(spec.chip).into_owned())
+                .size(theme::t().pick(9.0, 11.0))
                 .font(bold())
                 .color(theme::t().positive),
         )
@@ -282,11 +308,7 @@ pub fn detail_page<'a>(
         })
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::with_alpha(theme::t().positive, 0.10))),
-            border: Border {
-                color: theme::t().positive,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().positive, theme::t().radius.tag),
             ..Default::default()
         }),
         container(
@@ -298,17 +320,19 @@ pub fn detail_page<'a>(
         .width(Length::Fill)
         .padding([0, 12]),
         text(crate::views::fmt_tracks(track_count))
-            .size(10)
+            .size(theme::t().pick(10.0, 12.0))
             .color(theme::t().active),
     ]
     .align_y(Alignment::Center);
-    let head_text = column![chip_row, title_el, rule, meta]
-        .spacing(10)
-        .width(Length::Fill);
+    let mut head_text = column![chip_row, title_el].spacing(10).width(Length::Fill);
+    if !theme::t().is_material() {
+        head_text = head_text.push(rule);
+    }
+    head_text = head_text.push(meta);
 
     let has_tracks = track_count > 0;
     let play = button(
-        container(icons::icon("play", 20.0, theme::t().background))
+        container(icons::icon("play", 20.0, theme::t().on_primary))
             .width(48)
             .height(40)
             .align_x(Alignment::Center)
@@ -316,16 +340,14 @@ pub fn detail_page<'a>(
     )
     .padding(0)
     .style(|_t, status| button::Style {
-        background: Some(Background::Color(
-            if matches!(status, button::Status::Hovered) {
-                theme::t().text_strong
-            } else {
-                theme::t().text
-            },
-        )),
-        text_color: theme::t().background,
+        background: Some(Background::Color(match status {
+            button::Status::Hovered => theme::t().primary_hover,
+            button::Status::Pressed => theme::t().primary_pressed,
+            _ => theme::t().primary,
+        })),
+        text_color: theme::t().on_primary,
         border: Border {
-            radius: 0.0.into(),
+            radius: theme::t().radius.control.into(),
             ..Default::default()
         },
         ..Default::default()
@@ -364,7 +386,7 @@ pub fn detail_page<'a>(
                     back_dim,
                     theme::t().text_strong,
                     150,
-                    text(app.back_label()).size(10).font(bold())
+                    text(theme::hud(app.back_label())).size(theme::t().pick(10.0, 12.0)).font(bold())
                 ),
             ]
             .spacing(8)
@@ -391,12 +413,16 @@ pub fn detail_page<'a>(
                 .add_stop(1.0, theme::t().surface)
                 .into(),
         )),
+        border: Border {
+            radius: iced::border::top(theme::t().radius.panel),
+            ..Border::default()
+        },
         ..Default::default()
     });
 
     let mut head_cols = row![
         space::horizontal().width(2),
-        container(text("#").size(10).color(theme::t().text_mute))
+        container(text("#").size(theme::t().pick(10.0, 12.0)).color(theme::t().text_mute))
             .width(48)
             .align_x(Alignment::Center)
     ]
@@ -407,25 +433,24 @@ pub fn detail_page<'a>(
     }
     head_cols = head_cols
         .push(
-            text(theme::hud("OPERATION_LOG"))
-                .size(10)
+            text(theme::t().pick(
+                theme::hud("OPERATION_LOG"),
+                std::borrow::Cow::Borrowed("Track"),
+            ))
+                .size(theme::t().pick(10.0, 12.0))
                 .color(theme::t().text_mute)
                 .width(Length::Fill),
         )
         .push(space::horizontal().width(58))
         .push(
-            container(text(theme::hud("DURATION")).size(10).color(theme::t().text_mute))
+            container(text(theme::hud("DURATION")).size(theme::t().pick(10.0, 12.0)).color(theme::t().text_mute))
                 .width(76)
                 .align_x(Alignment::Center),
         );
     let columns = container(head_cols)
         .padding([8, 0])
         .style(|_t| container::Style {
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, 0.0),
             ..Default::default()
         });
 
@@ -544,6 +569,7 @@ pub fn detail_page<'a>(
         ]
         .width(Length::Fill),
     )
+    .style(theme::scroll_style)
     .id(app.detail_scroll_id.clone())
     .on_scroll(|vp| Message::DetailScrolled(vp.absolute_offset().y));
 
@@ -561,11 +587,7 @@ pub fn detail_page<'a>(
     .height(Length::Fill)
     .style(|_t| container::Style {
         background: Some(Background::Color(theme::t().surface)),
-        border: Border {
-            color: theme::t().line_soft,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::surface_border(theme::t().line_soft, theme::t().radius.panel),
         ..Default::default()
     })
     .into()

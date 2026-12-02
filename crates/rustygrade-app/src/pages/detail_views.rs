@@ -96,7 +96,12 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         .collect();
 
     let section = |label: String| -> Element<'a, Message> {
-        container(text(label).size(14).font(bold()).color(theme::t().text_dim))
+        container(
+            text(theme::hud(label).into_owned())
+                .size(14)
+                .font(bold())
+                .color(theme::t().text_dim),
+        )
             .padding(Padding {
                 top: 16.0,
                 right: 0.0,
@@ -137,7 +142,7 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
             let sub = if a.year > 0 {
                 a.year.to_string()
             } else {
-                a.artist.to_uppercase()
+                theme::caps(&a.artist)
             };
             let card = media_card(
                 a.name.clone(),
@@ -168,9 +173,9 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         artist_link: None,
         body: Some(body.into()),
         meta_text: Some(if n == 1 {
-            "1 ALBUM".to_owned()
+            theme::hud("1 ALBUM").into_owned()
         } else {
-            format!("{n} ALBUMS")
+            theme::hud(format!("{n} ALBUMS")).into_owned()
         }),
         is_liked_cover: false,
         change_cover_playlist: None,
@@ -207,7 +212,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             );
             (
                 "PLAYLIST_DATA",
-                "FAVORITES".to_owned(),
+                theme::hud("FAVORITES").into_owned(),
                 liked_tint,
                 true,
                 None,
@@ -255,7 +260,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                     .size(12)
                     .padding([6, 8])
                     .width(160),
-                button(text(theme::hud("RENAME")).size(10))
+                button(text(theme::hud("RENAME")).size(theme::t().pick(10.0, 12.0)))
                     .padding([7, 10])
                     .style(theme::ghost_button_style(false))
                     .on_press(Message::RenamePlaylistSubmit(id)),
@@ -330,7 +335,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         chip,
         title,
         artist: if matches!(view, PlaylistView::Liked) {
-            Some("USER DATA".to_owned())
+            Some(theme::hud("USER DATA").into_owned())
         } else {
             None
         },
@@ -358,15 +363,21 @@ pub fn playlists_overview<'a>(app: &'a App, accent: Color) -> Element<'a, Messag
 
     let (columns, card_w, card_h) = app.grid_layout(GridArea::Library);
     let heading = |label: String, color: Color| -> Element<'a, Message> {
-        row![
-            container(space::horizontal())
-                .width(6)
-                .height(6)
-                .style(theme::fill_style(color)),
-            text(label).size(12).font(bold()).color(theme::t().text_dim),
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center)
+        let mut line = row![].spacing(8).align_y(Alignment::Center);
+        if !theme::t().is_material() {
+            line = line.push(
+                container(space::horizontal())
+                    .width(6)
+                    .height(6)
+                    .style(theme::fill_style(color)),
+            );
+        }
+        line.push(
+            text(theme::hud(label).into_owned())
+                .size(12)
+                .font(bold())
+                .color(theme::t().text_dim),
+        )
         .into()
     };
 
@@ -462,7 +473,8 @@ pub fn playlists_overview<'a>(app: &'a App, accent: Color) -> Element<'a, Messag
                 container(column(sections).spacing(12).width(Length::Fill))
                     .padding(Padding::ZERO.right(14.0)),
             )
-            .height(Length::Fill),
+            .height(Length::Fill)
+            .style(theme::scroll_style),
         ),
     )
 }

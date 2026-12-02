@@ -220,7 +220,7 @@ pub(super) fn lyrics_body<'a>(
             Color::TRANSPARENT,
             stamp_hover,
             0,
-            text(format_mm_ss(line.time)).size(10),
+            text(format_mm_ss(line.time)).size(theme::t().pick(10.0, 12.0)),
         );
         let row_btn = motion::hover_scope(
             Duration::ZERO,
@@ -277,7 +277,10 @@ fn lyric_style(active_alpha: f32) -> impl Fn(&Theme, button::Status) -> button::
         };
         button::Style {
             background: bg,
-            border: Border::default(),
+            border: Border {
+                radius: theme::t().radius.row.into(),
+                ..Border::default()
+            },
             ..Default::default()
         }
     }
@@ -293,7 +296,10 @@ pub(super) fn thin_scroll_style(_t: &Theme, status: scrollable::Status) -> scrol
         border: Border::default(),
         scroller: scrollable::Scroller {
             background: Background::Color(theme::with_alpha(theme::t().on_media, if hovered { 0.25 } else { 0.12 })),
-            border: Border::default(),
+            border: Border {
+                radius: theme::t().pick(0.0, 2.0).into(),
+                ..Border::default()
+            },
         },
     };
     scrollable::Style {

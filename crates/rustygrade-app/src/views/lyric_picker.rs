@@ -1,6 +1,6 @@
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
-use iced::{Alignment, Background, Border, Element, Length, Padding};
+use iced::{Alignment, Background, Element, Length, Padding};
 
 use super::bold;
 use super::widgets::{orbit_tooltip, tag_chip};
@@ -10,7 +10,12 @@ use crate::{App, Message, dialogs, pages, theme};
 
 pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Element<'a, Message> {
     let field_label =
-        |label: &'static str| text(label).size(9).font(bold()).color(theme::t().text_mute);
+        |label: &'static str| {
+        text(theme::hud(label))
+            .size(theme::t().pick(9.0, 11.0))
+            .font(bold())
+            .color(theme::t().text_mute)
+    };
     let busy = p.saving_lrc;
     let searching = p.is_searching();
 
@@ -42,11 +47,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
                     theme::t().surface_deep
                 },
             )),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::control_border(theme::t().line, theme::t().radius.control),
             text_color: theme::t().text,
             ..Default::default()
         })
@@ -83,13 +84,24 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
             format!("// {}", service.label())
         };
         let state_txt = match p.source_state(service) {
-            Some(SourceState::Searching) => "SEARCHING...".to_owned(),
-            Some(SourceState::Done(n)) => format!("{n} FOUND"),
+            Some(SourceState::Searching) => theme::hud("SEARCHING...").into_owned(),
+            Some(SourceState::Done(n)) => format!("{n} {}", theme::hud("FOUND")),
             Some(SourceState::Failed(err)) => err.clone(),
-            None => "IDLE".to_owned(),
+            None => theme::hud("IDLE").into_owned(),
         };
-        status_items.push(text(tag).size(9).font(bold()).color(color).into());
-        status_items.push(text(state_txt).size(9).color(theme::t().text_dim).into());
+        status_items.push(
+            text(tag)
+                .size(theme::t().pick(9.0, 11.0))
+                .font(bold())
+                .color(color)
+                .into(),
+        );
+        status_items.push(
+            text(state_txt)
+                .size(theme::t().pick(9.0, 11.0))
+                .color(theme::t().text_dim)
+                .into(),
+        );
     }
     let status = row(status_items)
         .spacing(6)
@@ -100,12 +112,18 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
     let body_h = (app.window_size.height - 270.0).clamp(240.0, 360.0);
 
     let left_list: Element<'_, Message> = if p.items.is_empty() {
-        let (title, sub) = if searching {
-            ("QUERYING_LYRICS_APIS...", "LRCLIB // NETEASE // KUGOU // LYRICS.OVH")
+        let (title, sub): (String, String) = if searching {
+            (
+                theme::hud("QUERYING_LYRICS_APIS...").into_owned(),
+                "LRCLIB // NETEASE // KUGOU // LYRICS.OVH".to_owned(),
+            )
         } else if let Some(err) = &p.error {
-            (err.as_str(), "EDIT THE QUERY AND SEARCH AGAIN")
+            (err.clone(), theme::hud("EDIT THE QUERY AND SEARCH AGAIN").into_owned())
         } else {
-            ("NO LYRICS FOUND", "EDIT TITLE / ARTIST AND SEARCH AGAIN")
+            (
+                theme::hud("NO LYRICS FOUND").into_owned(),
+                theme::hud("EDIT TITLE / ARTIST AND SEARCH AGAIN").into_owned(),
+            )
         };
         container(
             column![
@@ -113,7 +131,9 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
                     .size(11)
                     .font(bold())
                     .color(if searching { theme::t().positive } else { theme::t().text_dim }),
-                text(sub).size(9).color(theme::t().text_mute),
+                text(sub)
+                    .size(theme::t().pick(9.0, 11.0))
+                    .color(theme::t().text_mute),
             ]
             .spacing(6)
             .align_x(Alignment::Center),
@@ -193,7 +213,8 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
                         .scroller_width(6)
                         .spacing(4),
                 ))
-                .height(Length::Fill),
+                .height(Length::Fill)
+                .style(theme::scroll_style),
         )
     };
 
@@ -203,11 +224,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
         .padding(8)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
 
@@ -230,15 +247,16 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
                     .scroller_width(6)
                     .spacing(4),
             ))
-            .height(Length::Fill),
+            .height(Length::Fill)
+            .style(theme::scroll_style),
         )
     } else {
         container(
-            text(if searching {
+            text(theme::hud(if searching {
                 "WAITING FOR LYRIC PREVIEW..."
             } else {
                 "SELECT A CANDIDATE TO PREVIEW LYRICS"
-            })
+            }))
             .size(11)
             .color(theme::t().text_mute),
         )
@@ -255,11 +273,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
         .padding(10)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
 
@@ -278,7 +292,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
             .color(theme::t().positive)
             .into()
     } else if let Some(c) = selected_cand {
-        let kind = if c.is_synced() { "SYNCED" } else { "PLAIN" };
+        let kind = theme::hud(if c.is_synced() { "SYNCED" } else { "PLAIN" });
         let line_count = c.best_text().map_or(0, |t| t.lines().count());
         text(format!("{} // {} ({} LINES)", c.source, kind, line_count))
             .size(10)
@@ -328,7 +342,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
             corner_color: theme::t().positive,
             width: (app.window_size.width - 48.0).clamp(420.0, 740.0),
             header_right: Some(
-                text(format!("{} RESULTS", p.items.len()))
+                text(format!("{} {}", p.items.len(), theme::hud("RESULTS")))
                     .size(10)
                     .color(theme::t().text_mute)
                     .into(),

@@ -2,7 +2,7 @@ use iced::widget::{
     button, column, container, pick_list, row, scrollable, space, text, text_input, toggler,
     tooltip,
 };
-use iced::{Alignment, Border, Color, Element, Length, Padding};
+use iced::{Alignment, Color, Element, Length, Padding};
 use rustygrade_core::{
     ColorSchemePref, DirectVolumeBridge, DisplayBackend, GpuPreference, PerformanceMode, UiTheme,
 };
@@ -53,28 +53,33 @@ fn telemetry_tile<'a>(
     accent: Color,
     tip: String,
 ) -> Element<'a, Message> {
-    let body = row![
-        container(space::horizontal())
-            .width(2)
-            .height(26)
-            .style(theme::fill_style(accent)),
+    let mut body = row![].spacing(10).align_y(Alignment::Center);
+    if !theme::t().is_material() {
+        body = body.push(
+            container(space::horizontal())
+                .width(2)
+                .height(26)
+                .style(theme::fill_style(accent)),
+        );
+    }
+    let body = body.push(
         column![
-            text(label).size(9).font(bold()).color(theme::t().text_mute),
-            text(value).size(11).font(bold()).color(value_color),
+            text(theme::hud(label))
+                .size(theme::t().pick(9.0, 11.0))
+                .font(bold())
+                .color(theme::t().text_mute),
+            text(theme::hud(value))
+                .size(theme::t().pick(11.0, 12.0))
+                .font(bold())
+                .color(value_color),
         ]
         .spacing(2),
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center);
+    );
     let tile = container(body)
         .padding([6, 12])
         .style(|_t| container::Style {
             background: Some(iced::Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
     orbit_tooltip(tile, tip, accent, tooltip::Position::Bottom)
@@ -98,7 +103,7 @@ fn audio_telemetry_value(
     if kind == rustygrade_audio::BitPerfectKind::Perfect {
         (with_rate("BIT-PERFECT"), theme::t().positive, theme::t().positive)
     } else if direct_active && kind == rustygrade_audio::BitPerfectKind::NotPerfect {
-        (with_rate("NOT BIT-PERFECT"), theme::t().active, theme::t().active)
+        (with_rate("NOT BIT-PERFECT"), theme::t().caution, theme::t().caution)
     } else if direct_active {
         (with_rate("DIRECT OUTPUT"), theme::t().active, theme::t().active)
     } else {
@@ -134,7 +139,7 @@ fn diagnostics_row(app: &App) -> Element<'_, Message> {
 
     let anim_on = app.animations_enabled();
     let power_val = power_telemetry_value(app.power_profile, anim_on);
-    let power_color = if anim_on { theme::t().positive } else { theme::t().active };
+    let power_color = if anim_on { theme::t().positive } else { theme::t().caution };
     let power_tip = format!(
         "System power profile: {} · Effective profile: {} · Animations: {}.",
         app.power_profile.label(),
@@ -170,7 +175,7 @@ fn diagnostics_row(app: &App) -> Element<'_, Message> {
 
     row![
         telemetry_tile("RENDER", render_val, theme::t().text, theme::t().positive, render_tip),
-        telemetry_tile("POWER", power_val, power_color, theme::t().active, power_tip),
+        telemetry_tile("POWER", power_val, power_color, power_color, power_tip),
         telemetry_tile("AUDIO", audio_val, audio_color, audio_accent, audio_tip),
     ]
     .spacing(10)
@@ -186,7 +191,12 @@ fn setting_row<'a>(
     control: Element<'a, Message>,
 ) -> Element<'a, Message> {
     let tip_label = orbit_tooltip(
-        container(text(label).size(13).color(theme::t().text_dim)).width(Length::Fixed(240.0)),
+        container(
+            text(theme::hud(label))
+                .size(theme::t().pick(13.0, 14.0))
+                .color(theme::t().pick(theme::t().text_dim, theme::t().text)),
+        )
+        .width(Length::Fixed(240.0)),
         description.to_owned(),
         accent,
         tooltip::Position::Top,
@@ -225,11 +235,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                 .padding([8, 12])
                 .style(|_t| container::Style {
                     background: Some(iced::Background::Color(theme::t().surface_deep)),
-                    border: Border {
-                        color: theme::t().line_soft,
-                        width: 1.0,
-                        radius: 0.0.into(),
-                    },
+                    border: theme::surface_border(theme::t().line_soft, theme::t().radius.card),
                     ..Default::default()
                 }),
             );
@@ -382,7 +388,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                     if app.animations_enabled() {
                         theme::t().positive
                     } else {
-                        theme::t().active
+                        theme::t().caution
                     },
                     tooltip::Position::Top,
                 ),
@@ -410,7 +416,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
     };
     let (rpc_label, rpc_color) = match app.discord_rpc_status {
         DiscordRpcStatus::Connected => ("CONNECTED", theme::t().positive),
-        DiscordRpcStatus::WaitingForDiscord => ("WAITING FOR DISCORD", theme::t().active),
+        DiscordRpcStatus::WaitingForDiscord => ("WAITING FOR DISCORD", theme::t().caution),
         DiscordRpcStatus::Rejected => ("INVALID APP ID", theme::t().warm),
         DiscordRpcStatus::Disabled => ("OFF", theme::t().text_mute),
     };
@@ -532,7 +538,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
     } else if discogs_has_token {
         ("READY", theme::t().positive)
     } else {
-        ("TOKEN REQUIRED", theme::t().active)
+        ("TOKEN REQUIRED", theme::t().caution)
     };
     let mut artwork_rows = column![
         setting_row(
@@ -592,8 +598,8 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                     .on_input(Message::DiscogsTokenChanged)
                     .on_submit(Message::DiscogsTokenCommit(0)),
                 button(
-                    text(if app.discogs_token_visible { "HIDE" } else { "SHOW" })
-                        .size(10)
+                    text(theme::hud(if app.discogs_token_visible { "HIDE" } else { "SHOW" }))
+                        .size(theme::t().pick(10.0, 12.0))
                         .font(bold()),
                 )
                 .padding(Padding {
@@ -632,7 +638,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
         ),
     };
     let rg_button = orbit_tooltip(
-        button(text(rg_btn_label).size(11).font(bold()))
+        button(text(theme::hud(rg_btn_label)).size(11).font(bold()))
             .padding([7, 14])
             .style(theme::ghost_button_style(rg_scanning))
             .on_press(Message::ScanReplayGain),
@@ -665,13 +671,13 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                 rg_button,
                 orbit_tooltip(
                     button(
-                        text(
+                        text(theme::hud(
                             if app.lyrics_batch.as_ref().is_some_and(|b| b.running) {
                                 "FETCHING LYRICS..."
                             } else {
                                 "FETCH LYRICS"
                             },
-                        )
+                        ))
                         .size(11)
                         .font(bold()),
                     )
@@ -695,7 +701,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
 
     let mode_chip = |label: &'static str, on: bool, msg: Message| {
         button(
-            container(text(label).size(11).font(bold()))
+            container(text(theme::hud(label)).size(11).font(bold()))
                 .width(Length::Fill)
                 .align_x(Alignment::Center),
         )
@@ -793,7 +799,8 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
             .padding(Padding::ZERO.right(10.0)),
         )
         .width(Length::Fill)
-        .height(Length::Fill),
+        .height(Length::Fill)
+        .style(theme::scroll_style),
     )
 }
 

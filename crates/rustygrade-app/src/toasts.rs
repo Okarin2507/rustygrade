@@ -8,7 +8,7 @@ use iced::widget::canvas::{self, Canvas, Path, Stroke};
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, float, row, space, text, tooltip};
 use iced::{
-    Alignment, Background, Border, Color, Element, Length, Padding, Point, Rectangle, Renderer,
+    Alignment, Background, Color, Element, Length, Padding, Point, Rectangle, Renderer,
     Task, Theme, Vector, mouse,
 };
 
@@ -147,19 +147,32 @@ fn scan_title(s: &ScanState) -> String {
 
 fn kind_color(kind: NoticeKind) -> Color {
     match kind {
-        NoticeKind::Warn => theme::t().active,
-        NoticeKind::Error => theme::t().warm,
+        NoticeKind::Warn => theme::t().caution,
+        NoticeKind::Error => theme::t().pick(theme::t().warm, theme::t().danger),
         NoticeKind::Info => theme::t().text_dim,
         NoticeKind::Success => theme::t().positive,
     }
 }
 
 fn kind_label(kind: NoticeKind) -> (&'static str, &'static str) {
+    let t = theme::t();
     match kind {
-        NoticeKind::Warn => ("[WARNING]", "⚠"),
-        NoticeKind::Error => ("[ERROR]", "✗"),
-        NoticeKind::Info => ("[INFO]", "−"),
-        NoticeKind::Success => ("[SUCCESS]", "✓"),
+        NoticeKind::Warn => (t.pick("[WARNING]", "Warning"), "⚠"),
+        NoticeKind::Error => (t.pick("[ERROR]", "Error"), "✗"),
+        NoticeKind::Info => (t.pick("[INFO]", "Info"), "−"),
+        NoticeKind::Success => (t.pick("[SUCCESS]", "Success"), "✓"),
+    }
+}
+
+/// Material words the `LABEL // detail` label of a notice. The detail can be a file or track name, so
+/// it is kept as it is.
+fn notice_text(s: &str) -> std::borrow::Cow<'_, str> {
+    if !theme::t().is_material() {
+        return s.into();
+    }
+    match s.split_once(" // ") {
+        Some((label, rest)) => format!("{} · {rest}", theme::hud(label)).into(),
+        None => s.into(),
     }
 }
 
@@ -199,6 +212,7 @@ fn toast_card<'a>(t: &'a Toast, now: Instant) -> Element<'a, Message> {
             )),
             ..Default::default()
         });
+    let message = notice_text(&t.text);
     let icon = container(
         text(glyph)
             .size(11)
@@ -214,11 +228,10 @@ fn toast_card<'a>(t: &'a Toast, now: Instant) -> Element<'a, Message> {
             accent,
             accent.a * 0.07 * a,
         ))),
-        border: Border {
-            color: theme::with_alpha(accent, accent.a * 0.27 * a),
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::control_border(
+            theme::with_alpha(accent, accent.a * 0.27 * a),
+            theme::t().radius.control,
+        ),
         ..Default::default()
     });
     let body = row![
@@ -226,17 +239,17 @@ fn toast_card<'a>(t: &'a Toast, now: Instant) -> Element<'a, Message> {
         column![
             row![
                 text(label)
-                    .size(10)
+                    .size(theme::t().pick(10.0, 12.0))
                     .font(bold())
                     .color(theme::with_alpha(accent, accent.a * a)),
                 space::horizontal(),
                 text(&t.time_label)
-                    .size(8)
+                    .size(theme::t().pick(8.0, 10.0))
                     .color(theme::with_alpha(theme::t().text_mute, a)),
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill),
-            text(crate::pages::fit(&t.text, 290.0, 11.0))
+            text(crate::pages::fit(&message, 290.0, 11.0).into_owned())
                 .size(11)
                 .color(theme::with_alpha(theme::t().text_soft, a))
                 .wrapping(iced::widget::text::Wrapping::None),
@@ -247,15 +260,27 @@ fn toast_card<'a>(t: &'a Toast, now: Instant) -> Element<'a, Message> {
     .spacing(12)
     .align_y(Alignment::Center)
     .padding([12, 16]);
-    let card = container(column![line, body])
+    let content: Element<'a, Message> = if theme::t().is_material() {
+        body.into()
+    } else {
+        column![line, body].into()
+    };
+    let card = container(content)
         .width(Length::Fill)
         .style(move |_t| container::Style {
             background: Some(Background::Color(theme::with_alpha(theme::t().surface, 0.95 * a))),
-            border: Border {
-                color: theme::with_alpha(accent, accent.a * 0.2 * a),
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(
+                theme::with_alpha(accent, accent.a * 0.2 * a),
+                theme::t().radius.card,
+            ),
+            shadow: theme::t().pick(
+                iced::Shadow::default(),
+                iced::Shadow {
+                    color: theme::with_alpha(theme::t().shadow, 0.3 * a),
+                    offset: Vector::new(0.0, 2.0),
+                    blur_radius: 8.0,
+                },
+            ),
             ..Default::default()
         });
     if dx > 0.5 {
@@ -310,7 +335,7 @@ fn scan_card<'a>(s: &ScanState) -> Element<'a, Message> {
     };
     let mut header = row![
         Canvas::new(Spinner { turn }).width(16).height(16),
-        text(scan_title(s)).size(12).font(bold()).color(theme::t().positive),
+        text(theme::hud(scan_title(s))).size(12).font(bold()).color(theme::t().positive),
     ]
     .spacing(12)
     .align_y(Alignment::Center);
@@ -353,11 +378,7 @@ fn scan_card<'a>(s: &ScanState) -> Element<'a, Message> {
         .width(320)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::with_alpha(theme::t().surface, 0.95))),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         })
         .into()
@@ -378,7 +399,7 @@ fn lyrics_batch_card<'a>(b: &LyricsBatchState) -> Element<'a, Message> {
     };
     let header = row![
         Canvas::new(Spinner { turn }).width(16).height(16),
-        text(title).size(12).font(bold()).color(theme::t().positive),
+        text(theme::hud(title)).size(12).font(bold()).color(theme::t().positive),
         space::horizontal(),
         orbit_tooltip(
             button(icons::icon("maximize2", 12.0, theme::t().text_dim))
@@ -438,11 +459,7 @@ fn lyrics_batch_card<'a>(b: &LyricsBatchState) -> Element<'a, Message> {
         .width(320)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::with_alpha(theme::t().surface, 0.95))),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         })
         .into()

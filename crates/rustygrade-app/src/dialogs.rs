@@ -41,26 +41,27 @@ pub struct ConfirmDialog {
 }
 
 fn cancel_button<'a>(label: &'a str, msg: Message) -> Element<'a, Message> {
-    button(text(label).size(10).font(bold()))
+    button(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)).font(bold()))
         .padding([8, 16])
         .style(|_t, s| {
             let hover = matches!(s, button::Status::Hovered);
             button::Style {
-                background: hover.then_some(Background::Color(theme::t().line_soft)),
+                background: hover.then_some(Background::Color(
+                    theme::t().pick(theme::t().line_soft, theme::t().hover),
+                )),
                 text_color: if hover {
                     theme::t().text_strong
                 } else {
                     theme::t().text_subtle
                 },
-                border: Border {
-                    color: if hover {
+                border: theme::control_border(
+                    if hover && !theme::t().is_material() {
                         theme::t().line_strong
                     } else {
                         Color::TRANSPARENT
                     },
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                    theme::t().radius.control,
+                ),
                 ..Default::default()
             }
         })
@@ -69,16 +70,19 @@ fn cancel_button<'a>(label: &'a str, msg: Message) -> Element<'a, Message> {
 }
 
 pub fn ok_button<'a>(label: &'a str, msg: Message) -> Element<'a, Message> {
-    button(text(label).size(10).font(bold()))
+    button(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)).font(bold()))
         .padding([8, 24])
         .style(|_t, s| button::Style {
             background: Some(Background::Color(if matches!(s, button::Status::Hovered) {
-                theme::t().text_strong
+                theme::t().pick(theme::t().text_strong, theme::t().primary_hover)
             } else {
-                theme::t().active
+                theme::t().pick(theme::t().active, theme::t().primary)
             })),
-            text_color: theme::t().on_strong,
-            border: Border::default(),
+            text_color: theme::t().pick(theme::t().on_strong, theme::t().on_primary),
+            border: Border {
+                radius: theme::t().radius.control.into(),
+                ..Border::default()
+            },
             ..Default::default()
         })
         .on_press(msg)
@@ -101,15 +105,21 @@ pub fn modal_frame_sized<'a>(
     footer: Element<'a, Message>,
     dismiss: Option<Message>,
 ) -> Element<'a, Message> {
-    let mut head_row = row![
-        container(space::horizontal())
-            .width(8)
-            .height(8)
-            .style(theme::fill_style(chrome.dot_color)),
-        text(chrome.title).size(14).font(bold()).color(theme::t().text_strong),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
+    let mut head_row = row![].spacing(8).align_y(Alignment::Center);
+    if !theme::t().is_material() {
+        head_row = head_row.push(
+            container(space::horizontal())
+                .width(8)
+                .height(8)
+                .style(theme::fill_style(chrome.dot_color)),
+        );
+    }
+    head_row = head_row.push(
+        text(theme::hud(chrome.title))
+            .size(theme::t().pick(14.0, 16.0))
+            .font(bold())
+            .color(theme::t().text_strong),
+    );
     if let Some(right) = chrome.header_right {
         head_row = head_row.push(space::horizontal()).push(right);
     }
@@ -117,24 +127,20 @@ pub fn modal_frame_sized<'a>(
         .padding([12, 24])
         .width(Length::Fill)
         .style(|_t| container::Style {
-            background: Some(Background::Color(theme::t().line_soft)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            background: Some(Background::Color(
+                theme::t().pick(theme::t().line_soft, Color::TRANSPARENT),
+            )),
+            border: theme::surface_border(theme::t().line, 0.0),
             ..Default::default()
         });
     let foot = container(footer)
         .padding(16)
         .width(Length::Fill)
         .style(|_t| container::Style {
-            background: Some(Background::Color(theme::t().surface)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            background: Some(Background::Color(
+                theme::t().pick(theme::t().surface, Color::TRANSPARENT),
+            )),
+            border: theme::surface_border(theme::t().line, 0.0),
             ..Default::default()
         });
     let corner_color = chrome.corner_color;
@@ -156,18 +162,16 @@ pub fn modal_frame_sized<'a>(
     .height(Length::Fill)
     .align_x(Alignment::End)
     .align_y(Alignment::End);
-    let card = container(stack![
-        column![head, container(body).padding(24).width(Length::Fill), foot],
-        corner
-    ])
+    let inner = column![head, container(body).padding(24).width(Length::Fill), foot];
+    let card = container(if theme::t().is_material() {
+        Element::from(inner)
+    } else {
+        stack![inner, corner].into()
+    })
     .width(Length::Fixed(chrome.width))
     .style(|_t| container::Style {
         background: Some(Background::Color(theme::t().raised)),
-        border: Border {
-            color: theme::t().line_strong,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::surface_border(theme::t().line_strong, theme::t().radius.dialog),
         text_color: Some(theme::t().text),
         ..Default::default()
     });
@@ -233,7 +237,7 @@ pub fn confirm_view(d: &ConfirmDialog) -> Element<'_, Message> {
     };
     let mut body = column![
         row![
-            text(d.target_label).size(14).color(theme::t().text_soft),
+            text(theme::hud(d.target_label)).size(14).color(theme::t().text_soft),
             text(d.target.as_str())
                 .size(14)
                 .font(bold())
@@ -258,7 +262,7 @@ pub fn confirm_view(d: &ConfirmDialog) -> Element<'_, Message> {
             .padding([2, 0]),
         );
     }
-    body = body.push(text(d.note).size(14).color(theme::t().text_soft));
+    body = body.push(text(theme::hud(d.note)).size(14).color(theme::t().text_soft));
     let footer = row![
         space::horizontal(),
         cancel_button("CANCEL", Message::ConfirmCancel),
@@ -334,7 +338,7 @@ pub fn background_prompt(remember: bool) -> Element<'static, Message> {
                 text(if remember { "✓" } else { "" })
                     .size(11)
                     .font(bold())
-                    .color(theme::t().on_strong)
+                    .color(theme::t().pick(theme::t().on_strong, theme::t().on_primary))
             )
             .width(16)
             .height(16)
@@ -342,15 +346,14 @@ pub fn background_prompt(remember: bool) -> Element<'static, Message> {
             .align_y(Alignment::Center)
             .style(move |_t| container::Style {
                 background: remember.then_some(Background::Color(theme::t().active)),
-                border: Border {
-                    color: if remember {
+                border: theme::control_border(
+                    if remember {
                         theme::t().active
                     } else {
                         theme::t().text_subtle
                     },
-                    width: 1.0,
-                    radius: 2.0.into(),
-                },
+                    theme::t().pick(2.0, 4.0),
+                ),
                 ..Default::default()
             }),
             text(theme::hud("REMEMBER MY CHOICE")).size(11).color(if remember {
@@ -412,12 +415,8 @@ pub fn create_playlist_modal<'a>(app: &'a App) -> Element<'a, Message> {
             }),
     )
     .style(|_t| container::Style {
-        background: Some(Background::Color(theme::t().background)),
-        border: Border {
-            color: theme::t().active,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        background: Some(Background::Color(theme::t().field)),
+        border: theme::control_border(theme::t().active, theme::t().radius.field),
         ..Default::default()
     })
     .into();

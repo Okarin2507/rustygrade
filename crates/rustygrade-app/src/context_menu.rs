@@ -609,7 +609,10 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
             EntryKind::Caption(c) => {
                 est_h += 22.0;
                 rows.push(
-                    container(text(c).size(8).font(bold()).color(theme::t().text_mute))
+                    container(text(theme::hud(c))
+                        .size(theme::t().pick(8.0, 10.0))
+                        .font(bold())
+                        .color(theme::t().text_mute))
                         .padding([4, 12])
                         .into(),
                 );
@@ -624,9 +627,17 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
                 est_h += 32.0;
                 rows.push(menu_button(
                     row![
-                        icons::icon(icon, 14.0, icon_color),
-                        text(label).size(12).color(if danger {
-                            theme::t().warm
+                        icons::icon(
+                            icon,
+                            14.0,
+                            if danger {
+                                theme::t().pick(icon_color, theme::t().danger)
+                            } else {
+                                icon_color
+                            },
+                        ),
+                        text(theme::hud(label)).size(12).color(if danger {
+                            theme::t().pick(theme::t().warm, theme::t().danger)
                         } else {
                             theme::t().text_soft
                         }),
@@ -644,22 +655,25 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
                 msg,
             } => {
                 est_h += 30.0;
-                let mut content = row![
-                    container(space::horizontal())
-                        .width(4)
-                        .height(4)
-                        .style(theme::fill_style(if checked {
-                            theme::t().warm
-                        } else {
-                            theme::t().text_mute
-                        })),
+                let mut content = row![].spacing(8).align_y(Alignment::Center);
+                if !theme::t().is_material() {
+                    content = content.push(
+                        container(space::horizontal())
+                            .width(4)
+                            .height(4)
+                            .style(theme::fill_style(if checked {
+                                theme::t().warm
+                            } else {
+                                theme::t().text_mute
+                            })),
+                    );
+                }
+                content = content.push(
                     text(fit(&label, 170.0, 12.0).into_owned())
                         .size(12)
                         .color(theme::t().text_soft)
                         .width(Length::Fill),
-                ]
-                .spacing(8)
-                .align_y(Alignment::Center);
+                );
                 if checked {
                     content = content.push(text("✓").size(12).color(theme::t().warm));
                 }
@@ -671,7 +685,12 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
     let (x, y, max_h) = clamp_menu_position(menu.pos, app.window_size, est_h);
 
     let header = column![
-        container(text(title).size(9).font(bold()).color(title_color))
+        container(
+            text(theme::hud(title))
+                .size(theme::t().pick(9.0, 11.0))
+                .font(bold())
+                .color(title_color),
+        )
             .padding([8, 12])
             .width(Length::Fill),
         container(space::horizontal())
@@ -680,7 +699,9 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
             .style(theme::fill_style(theme::t().line)),
     ];
 
-    let list = smooth(scrollable(column(rows).spacing(1)).height(Length::Shrink));
+    let list = smooth(scrollable(column(rows).spacing(1))
+            .height(Length::Shrink)
+            .style(theme::scroll_style));
     let card = opaque(
         container(column![header, list].spacing(4))
             .padding(4)
@@ -688,11 +709,7 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
             .max_height(max_h)
             .style(|_t| container::Style {
                 background: Some(Background::Color(theme::t().raised)),
-                border: Border {
-                    color: theme::t().line_strong,
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                border: theme::surface_border(theme::t().line_strong, theme::t().radius.menu),
                 shadow: Shadow {
                     color: theme::with_alpha(theme::t().shadow, 0.65),
                     offset: Vector::new(0.0, 8.0),
@@ -732,15 +749,21 @@ fn menu_button<'a>(
             button::Style {
                 background: Some(Background::Color(if hover {
                     if danger {
-                        theme::with_alpha(theme::t().warm, 0.14)
+                        theme::with_alpha(
+                            theme::t().pick(theme::t().warm, theme::t().danger),
+                            0.14,
+                        )
                     } else {
-                        theme::t().line_soft
+                        theme::t().pick(theme::t().line_soft, theme::t().hover)
                     }
                 } else {
                     Color::TRANSPARENT
                 })),
                 text_color: theme::t().text,
-                border: Border::default(),
+                border: Border {
+                    radius: theme::t().radius.row.into(),
+                    ..Border::default()
+                },
                 ..Default::default()
             }
         })

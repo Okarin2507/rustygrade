@@ -171,7 +171,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
                 border: Border {
                     color: Color::TRANSPARENT,
                     width: 0.0,
-                    radius: 3.0.into(),
+                    radius: theme::t().pick(3.0, theme::t().radius.icon).into(),
                 },
                 ..Default::default()
             });
@@ -182,7 +182,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
         };
 
     let cover_inner: Element<'_, Message> = if cover_path.is_some() {
-        render_cover(cover_path, 82.0, 0.0, accent, &title)
+        render_cover(cover_path, 82.0, theme::t().radius.cover, accent, &title)
     } else {
         Canvas::new(MiniDiscCanvas {
             phase: app.anim_phase as f32,
@@ -201,11 +201,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().raised)),
-            border: Border {
-                color: theme::t().line_strong,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line_strong, theme::t().radius.cover),
             ..Default::default()
         });
 
@@ -301,7 +297,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
     .align_y(Alignment::Center);
 
     let seek_row = row![
-        container(text(format_mm_ss(pos)).size(9).color(theme::t().text_subtle)).width(34),
+        container(text(format_mm_ss(pos)).size(theme::t().pick(9.0, 10.0)).color(theme::t().text_subtle)).width(34),
         seek_strip(
             pos,
             max_dur,
@@ -315,7 +311,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
         ),
         container(
             text(format_mm_ss(app.duration_s))
-                .size(9)
+                .size(theme::t().pick(9.0, 10.0))
                 .color(theme::t().text_subtle)
         )
         .width(34)
@@ -340,11 +336,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
     .height(Length::Fill)
     .style(|_t| container::Style {
         background: Some(Background::Color(theme::t().surface_deep)),
-        border: Border {
-            color: theme::t().line,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::surface_border(theme::t().line, 0.0),
         text_color: Some(theme::t().text),
         ..Default::default()
     });

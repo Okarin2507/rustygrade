@@ -1,6 +1,6 @@
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, scrollable, space, text, toggler};
-use iced::{Alignment, Background, Border, Element, Length};
+use iced::{Alignment, Background, Element, Length};
 
 use super::bold;
 use super::widgets::{orbit_tooltip, tag_chip};
@@ -17,7 +17,7 @@ pub(super) fn lyrics_batch_modal<'a>(
     let can_start = idle && !state.targets.is_empty() && providers_ok;
 
     let action_btn = |label: &'static str, accent_primary: bool, msg: Option<Message>| {
-        let b = button(text(label).size(10).font(bold())).padding([7, 12]);
+        let b = button(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)).font(bold())).padding([7, 12]);
         let b = if accent_primary {
             b.style(theme::accent_button_style())
         } else {
@@ -82,7 +82,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                                 .color(theme::t().text_soft)
                                 .wrapping(Wrapping::None),
                             space::horizontal(),
-                            text(theme::hud("+ ADD")).size(9).font(bold()).color(theme::t().positive),
+                            text(theme::hud("+ ADD")).size(theme::t().pick(9.0, 11.0)).font(bold()).color(theme::t().positive),
                         ]
                         .spacing(8)
                         .align_y(Alignment::Center),
@@ -105,7 +105,8 @@ pub(super) fn lyrics_batch_modal<'a>(
                         .scroller_width(5)
                         .spacing(4),
                 ))
-                .height(Length::Fixed(96.0)),
+                .height(Length::Fixed(96.0))
+                .style(theme::scroll_style),
         )
     } else {
         let rows: Vec<Element<'_, Message>> = state
@@ -140,11 +141,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                     .width(Length::Fill)
                     .style(|_t| container::Style {
                         background: Some(Background::Color(theme::t().surface)),
-                        border: Border {
-                            color: theme::t().line_soft,
-                            width: 1.0,
-                            radius: 0.0.into(),
-                        },
+                        border: theme::surface_border(theme::t().line_soft, theme::t().radius.card),
                         ..Default::default()
                     })
                     .into()
@@ -158,7 +155,8 @@ pub(super) fn lyrics_batch_modal<'a>(
                         .scroller_width(5)
                         .spacing(4),
                 ))
-                .height(Length::Fixed(96.0)),
+                .height(Length::Fixed(96.0))
+                .style(theme::scroll_style),
         )
     };
 
@@ -167,11 +165,7 @@ pub(super) fn lyrics_batch_modal<'a>(
         .width(Length::Fill)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
 
@@ -179,7 +173,7 @@ pub(super) fn lyrics_batch_modal<'a>(
         let active = state.save_mode == mode;
         orbit_tooltip(
             button(
-                container(text(label).size(10).font(bold()))
+                container(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)).font(bold()))
                     .width(Length::Fill)
                     .align_x(Alignment::Center),
             )
@@ -219,7 +213,7 @@ pub(super) fn lyrics_batch_modal<'a>(
     .align_y(Alignment::Center);
 
     let provider_chip = |label: &'static str, on: bool, msg: Option<Message>| {
-        button(text(label).size(10).font(bold()))
+        button(text(theme::hud(label)).size(theme::t().pick(10.0, 12.0)).font(bold()))
             .padding([6, 12])
             .style(theme::chip_style(on))
             .on_press_maybe(msg)
@@ -285,11 +279,7 @@ pub(super) fn lyrics_batch_modal<'a>(
         .width(Length::Fill)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().surface_deep)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
 
@@ -313,19 +303,20 @@ pub(super) fn lyrics_batch_modal<'a>(
         };
         let status_label = if state.running {
             if state.phase == "discovering" {
-                "DISCOVERING AUDIO FILES...".to_owned()
+                theme::hud("DISCOVERING AUDIO FILES...").into_owned()
             } else if state.current_track.is_empty() {
-                format!("FETCHING {done} / {total}")
+                theme::hud(format!("FETCHING {done} / {total}")).into_owned()
             } else {
-                format!(
+                theme::hud(format!(
                     "FETCHING {done} / {total} // {}",
                     pages::fit(&state.current_track, 360.0, 10.0)
-                )
+                ))
+                .into_owned()
             }
         } else if state.cancelled {
-            format!("CANCELLED // {done} OF {total} PROCESSED")
+            theme::hud(format!("CANCELLED // {done} OF {total} PROCESSED")).into_owned()
         } else {
-            format!("COMPLETE // {done} OF {total} TRACKS")
+            theme::hud(format!("COMPLETE // {done} OF {total} TRACKS")).into_owned()
         };
 
         let bar = row![
@@ -380,11 +371,11 @@ pub(super) fn lyrics_batch_modal<'a>(
 
         let log_entries: Vec<Element<'_, Message>> = if state.log.is_empty() {
             vec![
-                text(if state.running {
+                text(theme::hud(if state.running {
                     "WAITING FOR TRACKS..."
                 } else {
                     "NO TRACKS PROCESSED"
-                })
+                }))
                 .size(10)
                 .color(theme::t().text_mute)
                 .into(),
@@ -413,17 +404,18 @@ pub(super) fn lyrics_batch_modal<'a>(
                         }
                     };
                     row![
-                        container(text(chip_txt).size(8).font(bold()).color(chip_col))
+                        container(
+                            text(theme::hud(chip_txt))
+                                .size(theme::t().pick(8.0, 10.0))
+                                .font(bold())
+                                .color(chip_col),
+                        )
                             .padding([2, 5])
                             .style(move |_t| container::Style {
                                 background: Some(Background::Color(theme::with_alpha(
                                     chip_col, 0.10
                                 ))),
-                                border: Border {
-                                    color: chip_col,
-                                    width: 1.0,
-                                    radius: 0.0.into(),
-                                },
+                                border: theme::surface_border(chip_col, theme::t().radius.tag),
                                 ..Default::default()
                             }),
                         text(format!(
@@ -450,17 +442,14 @@ pub(super) fn lyrics_batch_modal<'a>(
                         .scroller_width(5)
                         .spacing(4),
                 ))
-                .height(Length::Fixed(128.0)),
+                .height(Length::Fixed(128.0))
+                .style(theme::scroll_style),
         ))
         .padding(8)
         .width(Length::Fill)
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::t().background)),
-            border: Border {
-                color: theme::t().line_soft,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::t().line_soft, theme::t().radius.card),
             ..Default::default()
         });
 
@@ -482,11 +471,7 @@ pub(super) fn lyrics_batch_modal<'a>(
             .width(Length::Fill)
             .style(|_t| container::Style {
                 background: Some(Background::Color(theme::t().surface_deep)),
-                border: Border {
-                    color: theme::t().line,
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                border: theme::surface_border(theme::t().line, theme::t().radius.card),
                 ..Default::default()
             }),
         );
@@ -545,7 +530,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                 .color(theme::t().warm)
                 .into()
         } else {
-            text(format!("{} TARGET(S) QUEUED", state.targets.len()))
+            text(theme::hud(format!("{} TARGET(S) QUEUED", state.targets.len())).into_owned())
                 .size(10)
                 .color(theme::t().text_dim)
                 .into()
@@ -573,7 +558,7 @@ pub(super) fn lyrics_batch_modal<'a>(
             dot_color: theme::t().positive,
             corner_color: theme::t().active,
             width: (app.window_size.width - 48.0).clamp(440.0, 720.0),
-            header_right: Some(text(hdr_txt).size(10).font(bold()).color(hdr_col).into()),
+            header_right: Some(text(theme::hud(hdr_txt)).size(10).font(bold()).color(hdr_col).into()),
         },
         body_col.width(Length::Fill).into(),
         footer,

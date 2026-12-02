@@ -24,7 +24,7 @@ pub(super) fn view_shortcuts_modal<'a>() -> Element<'a, Message> {
     let mut rows = column![
         column![
             text(theme::hud("KEYBOARD SHORTCUTS"))
-                .size(10)
+                .size(theme::t().pick(10.0, 12.0))
                 .font(bold())
                 .color(theme::t().warm),
             container(space::horizontal())
@@ -52,10 +52,10 @@ pub(super) fn view_shortcuts_modal<'a>() -> Element<'a, Message> {
     let footer = container(
         column![
             text(theme::hud("[PROJECT_LT] RL09 - TERMINAL_V2"))
-                .size(10)
+                .size(theme::t().pick(10.0, 12.0))
                 .color(theme::t().text_mute),
-            text(format!("RUSTYGRADE // VER {}", env!("CARGO_PKG_VERSION")))
-                .size(10)
+            text(theme::hud(format!("RUSTYGRADE // VER {}", env!("CARGO_PKG_VERSION"))).into_owned())
+                .size(theme::t().pick(10.0, 12.0))
                 .color(theme::t().text_mute),
         ]
         .spacing(2)

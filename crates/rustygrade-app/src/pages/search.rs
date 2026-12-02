@@ -12,10 +12,14 @@ const SEARCH_CARDS: usize = 120;
 
 fn tab_btn<'a>(label: &'a str, on: bool, msg: Message) -> Element<'a, Message> {
     let label_box = container(
-        text(label)
-            .size(11)
+        text(theme::hud(label))
+            .size(theme::t().pick(11.0, 12.0))
             .font(bold())
-            .color(if on { theme::t().warm } else { theme::t().text_mute }),
+            .color(if on {
+                theme::t().pick(theme::t().warm, theme::t().accent)
+            } else {
+                theme::t().text_mute
+            }),
     )
     .padding(Padding {
         top: 0.0,
@@ -27,7 +31,7 @@ fn tab_btn<'a>(label: &'a str, on: bool, msg: Message) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(2)
         .style(theme::fill_style(if on {
-            theme::t().warm
+            theme::t().pick(theme::t().warm, theme::t().accent)
         } else {
             Color::TRANSPARENT
         }));
@@ -80,7 +84,12 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
 
     let mut sections: Vec<Element<'a, Message>> = Vec::new();
     let heading = |label: String| -> Element<'a, Message> {
-        container(text(label).size(14).font(bold()).color(theme::t().text_dim))
+        container(
+            text(theme::hud(label).into_owned())
+                .size(14)
+                .font(bold())
+                .color(theme::t().text_dim),
+        )
             .padding(Padding {
                 top: 20.0,
                 right: 0.0,
@@ -96,8 +105,8 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     let more = |shown: usize, total: usize| -> Option<Element<'a, Message>> {
         (total > shown).then(|| {
             container(
-                text(format!("SHOWING {shown} OF {total} // REFINE THE SEARCH"))
-                    .size(10)
+                text(theme::hud(format!("SHOWING {shown} OF {total} // REFINE THE SEARCH")).into_owned())
+                    .size(theme::t().pick(10.0, 12.0))
                     .color(theme::t().text_mute),
             )
             .padding([12, 0])
@@ -126,7 +135,7 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                         .get_first(&[t.cover_thumb_path.as_deref(), t.cover_full_path.as_deref()]);
                     let card = media_card(
                         t.title.clone(),
-                        t.artist.to_uppercase(),
+                        theme::caps(&t.artist),
                         cover,
                         &t.title,
                         card_w,
@@ -167,7 +176,7 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                         .get_first(&[a.cover_thumb_path.as_deref(), a.cover_full_path.as_deref()]);
                     let card = media_card(
                         a.name.clone(),
-                        a.artist.to_uppercase(),
+                        theme::caps(&a.artist),
                         cover,
                         &a.name,
                         card_w,
@@ -273,15 +282,19 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     }
 
     let query_info = if has_query {
-        format!("QUERY // {}", app.search_query.trim())
+        format!(
+            "{}{}",
+            theme::t().pick("QUERY // ", "Query · "),
+            app.search_query.trim()
+        )
     } else {
-        "SEARCH_DATABASE".to_owned()
+        theme::hud("SEARCH_DATABASE").into_owned()
     };
     let header_strip = container(
         row![
             tabs,
             space::horizontal(),
-            text(query_info).size(10).color(theme::t().text_mute),
+            text(query_info).size(theme::t().pick(10.0, 12.0)).color(theme::t().text_mute),
         ]
         .align_y(Alignment::Center)
         .width(Length::Fill),
@@ -314,7 +327,8 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                         left: 24.0,
                     }),
                 )
-                .height(Length::Fill),
+                .height(Length::Fill)
+                .style(theme::scroll_style),
             ),
         ),
     ]
