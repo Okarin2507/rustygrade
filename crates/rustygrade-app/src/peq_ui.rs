@@ -852,6 +852,7 @@ impl canvas::Program<Message> for PeqGraph {
                     size: iced::Pixels(8.0),
                     align_x: iced::alignment::Horizontal::Right.into(),
                     align_y: iced::alignment::Vertical::Center,
+                    font: theme::canvas_font(iced::font::Weight::Normal),
                     ..CanvasText::default()
                 });
             }
@@ -870,6 +871,7 @@ impl canvas::Program<Message> for PeqGraph {
                     size: iced::Pixels(8.0),
                     align_x: iced::alignment::Horizontal::Center.into(),
                     align_y: iced::alignment::Vertical::Top,
+                    font: theme::canvas_font(iced::font::Weight::Normal),
                     ..CanvasText::default()
                 });
             }
@@ -975,7 +977,7 @@ impl canvas::Program<Message> for PeqGraph {
                         position: np,
                         color: theme::t().on_fill,
                         size: iced::Pixels(8.5),
-                        font: bold(),
+                        font: theme::canvas_font(bold().weight),
                         align_x: iced::alignment::Horizontal::Center.into(),
                         align_y: iced::alignment::Vertical::Center,
                         ..CanvasText::default()
@@ -995,6 +997,7 @@ impl canvas::Program<Message> for PeqGraph {
                         size: iced::Pixels(8.0),
                         align_x: iced::alignment::Horizontal::Center.into(),
                         align_y: iced::alignment::Vertical::Center,
+                        font: theme::canvas_font(iced::font::Weight::Normal),
                         ..CanvasText::default()
                     });
                 }
@@ -1032,7 +1035,7 @@ impl canvas::Program<Message> for PeqGraph {
                     position: Point::new(plot.x + plot.width - 4.0, plot.y + 2.0),
                     color: theme::t().positive,
                     size: iced::Pixels(9.0),
-                    font: bold(),
+                    font: theme::canvas_font(bold().weight),
                     align_x: iced::alignment::Horizontal::Right.into(),
                     align_y: iced::alignment::Vertical::Top,
                     ..CanvasText::default()

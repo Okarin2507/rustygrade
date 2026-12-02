@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use iced::Font;
 use iced::advanced::graphics::text::{cosmic_text::fontdb, font_system};
-use iced::font::Weight;
+use iced::font::{Family, Weight};
 
 use super::{Decor, t};
 
@@ -27,6 +27,16 @@ thread_local! {
 pub fn bold() -> Font {
     Font {
         weight: t().pick(Weight::Bold, Weight::Medium),
+        ..Font::DEFAULT
+    }
+}
+
+/// The theme's typeface by name, for canvas text: iced caches that by font and would keep showing the
+/// glyphs of the family sans-serif meant when they were first drawn.
+pub fn canvas_font(weight: Weight) -> Font {
+    Font {
+        family: t().pick(Family::SansSerif, Family::Name("Roboto")),
+        weight,
         ..Font::DEFAULT
     }
 }

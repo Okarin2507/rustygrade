@@ -7,7 +7,7 @@ mod font;
 mod label;
 mod tokens;
 pub use animator::ThemeAnimator;
-pub use font::{bold, sync_family};
+pub use font::{bold, canvas_font, sync_family};
 pub use label::{caps, hud, tracked};
 pub use tokens::{Decor, Tokens, install, t};
 
