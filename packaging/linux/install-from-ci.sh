@@ -29,9 +29,15 @@ run_for_sha() {
     --jq "[.[] | select($1)][0].databaseId // empty"
 }
 
-# A finished successful run, or one still in progress, for this commit.
-RUN=$(run_for_sha '.conclusion == "success"')
-[ -n "$RUN" ] || RUN=$(run_for_sha '.status != "completed"')
+# A finished successful run, or one still in progress, for this commit. A push only just made
+# needs a few seconds before its run is listed, so look for up to ~30 s before starting another.
+RUN=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  RUN=$(run_for_sha '.conclusion == "success"')
+  [ -n "$RUN" ] || RUN=$(run_for_sha '.status != "completed"')
+  [ -n "$RUN" ] && break
+  sleep 3
+done
 if [ -z "$RUN" ]; then
   echo "No CI run for $SHA yet: starting one (quick=$QUICK)."
   gh workflow run -R "$REPO" "$WORKFLOW" --ref main -f quick="$QUICK"
