@@ -397,6 +397,8 @@ pub fn detail_page<'a>(
         .on_press(Message::Back),
     );
 
+    // A dark cover's tint at full strength would swallow dark text on a light page.
+    let header_tint = if theme::t().dark { 0.55 } else { 0.22 };
     let header = container(
         column![
             container(back).padding([10, 24]),
@@ -409,7 +411,7 @@ pub fn detail_page<'a>(
     .style(move |_t| container::Style {
         background: Some(Background::Gradient(
             iced::gradient::Linear::new(Radians(std::f32::consts::PI))
-                .add_stop(0.0, theme::with_alpha(tint, 0.55 * tint_alpha))
+                .add_stop(0.0, theme::with_alpha(tint, header_tint * tint_alpha))
                 .add_stop(1.0, theme::t().surface)
                 .into(),
         )),

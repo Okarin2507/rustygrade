@@ -193,7 +193,7 @@ pub fn modal_frame_sized<'a>(
             200,
             crate::motion::Ease::Linear,
             0.0,
-            crate::motion::Fade::Scrim(theme::with_alpha(theme::t().scrim, 0.8)),
+            crate::motion::Fade::Scrim(theme::with_alpha(theme::t().scrim, theme::t().pick(0.8, 0.5))),
         ),
         container(opaque(card))
             .width(Length::Fill)

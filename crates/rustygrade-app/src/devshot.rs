@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iced::{Task, window};
+use rustygrade_core::{ColorSchemePref, UiTheme};
 
 use crate::controller::{ControllerEvent, NoticeKind};
 use crate::{App, Message, PlaylistView, Tab};
@@ -274,6 +275,11 @@ impl App {
             "unhover" => go(Message::ShotHover(None)),
             "fs" => go(Message::SelectTab(Tab::NowPlaying)),
             "lyrics" => go(Message::SetFsLyricsTab(true)),
+            // Live theme switches (saved to the data copy; RETRO_THEME overrides them)
+            "lonetrail" => go(Message::SetUiTheme(UiTheme::Lonetrail)),
+            "material" => go(Message::SetUiTheme(UiTheme::Material)),
+            "light" => go(Message::SetColorScheme(ColorSchemePref::Light)),
+            "dark" => go(Message::SetColorScheme(ColorSchemePref::Dark)),
             "shortcuts" => go(Message::ToggleShortcutsModal),
             other => tracing::warn!(step = other, "unknown RETRO_SHOT step"),
         }

@@ -389,7 +389,8 @@ impl Tokens {
             danger: c(s.error),
 
             state_layer: on_surface,
-            shadow: Color::BLACK,
+            // The shadow alphas are tuned for dark surfaces; a gray one keeps them soft on light.
+            shadow: if s.dark { Color::BLACK } else { c(s.outline) },
             scrim: Color::BLACK,
 
             on_media: Color::WHITE,
