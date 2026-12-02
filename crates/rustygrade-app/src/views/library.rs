@@ -1,8 +1,9 @@
-use iced::widget::{button, column, container, mouse_area, row, scrollable, space, stack, text, tooltip};
+use iced::widget::{column, container, mouse_area, row, scrollable, space, stack, text, tooltip};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use super::widgets::{orbit_tooltip, title_block};
 use super::{bold, flyout_menu, outline_button_style};
+use crate::motion::button;
 use crate::library_view::{SortField, SortOrder};
 use crate::smooth_scroll::smooth;
 use crate::{AlbumKey, App, LibraryMode, Message, Tab, context_menu, icons, motion, pages, theme};

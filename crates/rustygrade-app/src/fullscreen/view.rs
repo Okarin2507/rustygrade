@@ -1,5 +1,5 @@
 use iced::widget::{
-    button, column, container, image, responsive, row, scrollable, space, stack, text, tooltip,
+    column, container, image, responsive, row, scrollable, space, stack, text, tooltip,
 };
 use iced::{
     Alignment, Background, Border, Color, ContentFit, Element, Length, Padding, Shadow, Size,
@@ -9,6 +9,7 @@ use rustygrade_audio::{AudioPath, BitPerfectKind};
 use rustygrade_core::Track;
 
 use super::lyrics::{lyrics_body, thin_scroll_style};
+use crate::motion::button;
 use crate::smooth_scroll::smooth;
 use crate::{App, Message, format_mm_ss, icons, theme};
 
@@ -242,7 +243,8 @@ fn glass_frame_style(glow: Color) -> impl Fn(&iced::Theme) -> container::Style {
             theme::t().radius.panel,
         ),
         shadow: Shadow {
-            color: theme::with_alpha(theme::t().shadow, 0.30),
+            // Over artwork: the theme's shadow is gray in Material light and would glow here.
+            color: theme::with_alpha(theme::t().scrim, 0.30),
             offset: Vector::new(0.0, 10.0),
             blur_radius: 28.0,
         },
@@ -455,9 +457,17 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
             })
     });
 
+    let material = theme::t().is_material();
     let offset = layout.frame_offset;
-    let inner = layout.cover_size;
-    let framed_side = inner + 2.0;
+    // Lonetrail's picture leaves room for the frame shifted behind it. Material has no frame: the
+    // picture takes that room, so its bottom lines up with the panel's.
+    let inner = if material {
+        layout.block_h
+    } else {
+        layout.cover_size
+    };
+    let rim = if material { 0.0 } else { 1.0 };
+    let framed_side = inner + 2.0 * rim;
     let frame_offset = container(space::horizontal())
         .width(framed_side)
         .height(framed_side)
@@ -503,7 +513,6 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
     .padding(if layout.compact { 8.0 } else { 10.0 })
     .width(inner)
     .height(inner);
-    let material = theme::t().is_material();
     let cover_radius = theme::t().pick(0.0, theme::t().radius.panel);
     let cover_inner = media_cover(cover_handle, inner, cover_radius, accent, title);
     let cover_stack = if material {
@@ -514,7 +523,7 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
     let picture = container(cover_stack.width(inner).height(inner))
         .width(framed_side)
         .height(framed_side)
-        .padding(1)
+        .padding(rim)
         .style(move |_t| container::Style {
             background: (!material).then(|| Background::Color(theme::t().media_line)),
             border: theme::surface_border(
@@ -523,11 +532,12 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
             ),
             ..Default::default()
         });
+    let side_room = if material { 0.0 } else { offset };
     let picture_slot = container(picture).padding(Padding {
         top: offset,
         left: 0.0,
-        right: offset,
-        bottom: offset,
+        right: side_room,
+        bottom: side_room,
     });
     let framed = if material {
         stack![picture_slot]

@@ -1,7 +1,8 @@
-use iced::widget::{button, column, container, image, row, space, text, text_input};
+use iced::widget::{column, container, image, row, space, text, text_input};
 use iced::{Alignment, Background, Element, Length};
 
 use super::bold;
+use crate::motion::button;
 use crate::{App, Message, TagDraft, TagField, dialogs, icons, pages, theme};
 
 fn tag_input<'a>(

@@ -17,9 +17,10 @@ pub use mini_player::render_mini_player;
 pub(crate) use format::{albums as fmt_albums, fmt_audio_rate, tracks as fmt_tracks};
 pub(crate) use widgets::{SeekStripSpec, orbit_tooltip, seek_strip};
 
-use iced::widget::{button, column, container, mouse_area, opaque, space, stack, text};
+use iced::widget::{column, container, mouse_area, opaque, space, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
+use crate::motion::button;
 use crate::{App, Message, Tab, context_menu, dialogs, fullscreen, popups, theme, toasts};
 
 pub(crate) use crate::theme::bold;

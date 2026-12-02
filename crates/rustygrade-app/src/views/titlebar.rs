@@ -1,6 +1,7 @@
-use iced::widget::{button, container, mouse_area, row, space, stack};
+use iced::widget::{container, mouse_area, row, space, stack};
 use iced::{Alignment, Background, Border, Element, Length, Padding, mouse, window};
 
+use crate::motion::button;
 use crate::{Message, icons, theme};
 
 pub(super) fn title_strip<'a>() -> Element<'a, Message> {

@@ -2,9 +2,10 @@ use std::borrow::Cow;
 use std::time::Duration;
 
 use iced::widget::text::Wrapping;
-use iced::widget::{Id, button, column, container, grid, scrollable, space, stack, text};
+use iced::widget::{Id, column, container, grid, scrollable, space, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radians};
 
+use crate::motion::button;
 use crate::covers_ui::render_cover;
 use crate::smooth_scroll::smooth;
 use crate::views::bold;

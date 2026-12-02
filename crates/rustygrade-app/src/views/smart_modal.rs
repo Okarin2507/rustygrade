@@ -1,10 +1,11 @@
 use iced::widget::{
-    button, column, container, pick_list, row, scrollable, space, text, text_input,
+    column, container, pick_list, row, scrollable, space, text, text_input,
 };
 use iced::{Alignment, Background, Border, Element, Length, Size};
 use rustygrade_core::SmartPlaylists;
 
 use super::{bold, outline_button_style};
+use crate::motion::button;
 use crate::smooth_scroll::smooth;
 use crate::{
     Message, SmartDraft, SmartFieldOption, SmartOpOption, SmartSortOption, dialogs, icons, theme,

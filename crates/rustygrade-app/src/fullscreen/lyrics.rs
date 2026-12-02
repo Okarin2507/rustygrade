@@ -1,8 +1,9 @@
 use std::time::{Duration, Instant};
 
-use iced::widget::{button, column, container, operation, row, scrollable, space, text};
+use iced::widget::{column, container, operation, row, scrollable, space, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Task, Theme};
 
+use crate::motion::button;
 use crate::smooth_scroll::smooth;
 use crate::{App, Message, Tab, format_mm_ss, icons, motion, theme};
 

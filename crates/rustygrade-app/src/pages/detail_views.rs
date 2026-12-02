@@ -1,4 +1,4 @@
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Alignment, Background, Color, Element, Length, Padding};
 use rustygrade_core::CoverPaths;
 
@@ -9,6 +9,7 @@ use super::cards::{
 };
 use super::detail::{DetailSpec, detail_page};
 use super::rows::track_row;
+use crate::motion::button;
 use crate::app::DetailRows;
 use crate::library_view::artist_key;
 use crate::smooth_scroll::smooth;

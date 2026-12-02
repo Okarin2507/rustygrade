@@ -1,12 +1,13 @@
 use iced::widget::canvas::{self, Canvas};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, mouse_area, row, space, text};
+use iced::widget::{column, container, mouse_area, row, space, text};
 use iced::{
     Alignment, Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Theme, mouse,
 };
 
 use super::bold;
 use super::widgets::{SeekStripSpec, seek_strip};
+use crate::motion::button;
 use crate::covers_ui::render_cover;
 use crate::{App, Message, format_mm_ss, icons, motion, pages, theme};
 

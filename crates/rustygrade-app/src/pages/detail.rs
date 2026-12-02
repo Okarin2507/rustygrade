@@ -1,5 +1,5 @@
 use iced::widget::{
-    button, column, container, hover, responsive, row, scrollable, space, stack, text,
+    column, container, hover, responsive, row, scrollable, space, stack, text,
 };
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radians, Vector};
 use std::time::Duration;
@@ -7,6 +7,7 @@ use std::time::Duration;
 use super::DetailCtx;
 use super::cards::{empty_state, fit, visible_row_range};
 use super::rows::{disc_header, track_row};
+use crate::motion::button;
 use crate::covers_ui::render_cover;
 use crate::smooth_scroll::smooth;
 use crate::views::bold;

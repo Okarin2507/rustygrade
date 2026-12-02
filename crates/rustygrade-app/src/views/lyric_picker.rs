@@ -1,9 +1,10 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Alignment, Background, Element, Length, Padding};
 
 use super::bold;
 use super::widgets::{orbit_tooltip, tag_chip};
+use crate::motion::button;
 use crate::lyrics_fetch::{LyricPicker, Service, SourceState};
 use crate::smooth_scroll::smooth;
 use crate::{App, Message, dialogs, pages, theme};

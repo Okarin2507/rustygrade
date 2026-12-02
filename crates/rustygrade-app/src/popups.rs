@@ -2,12 +2,13 @@
 //! the sound popup with its EQUALIZER and OUTPUT tabs. Both sit above the bar at its right edge.
 
 use iced::widget::{
-    button, column, container, mouse_area, opaque, row, scrollable, space, stack, text, tooltip,
+    column, container, mouse_area, opaque, row, scrollable, space, stack, text, tooltip,
 };
 use iced::{
     Alignment, Background, Border, Color, Element, Length, Padding, Shadow, Vector,
 };
 
+use crate::motion::button;
 use crate::app::ReplayGainChoice;
 use crate::covers_ui::render_cover;
 use crate::pages::fit;

@@ -7,13 +7,14 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
 use iced::advanced::widget::{Operation, Tree};
 use iced::advanced::{Clipboard, Shell, Widget, overlay};
-use iced::widget::{button, column, container, mouse_area, opaque, row, scrollable, space, text};
+use iced::widget::{column, container, mouse_area, opaque, row, scrollable, space, text};
 use iced::{
     Alignment, Background, Border, Color, Element, Event, Length, Padding, Point, Rectangle,
     Shadow, Size, Vector, mouse,
 };
 use rustygrade_core::Track;
 
+use crate::motion::button;
 use crate::icons;
 use crate::pages::{DetailCtx, fit};
 use crate::smooth_scroll::smooth;

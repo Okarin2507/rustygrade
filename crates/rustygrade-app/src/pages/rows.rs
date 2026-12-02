@@ -1,9 +1,10 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, hover, row, space, text};
+use iced::widget::{column, container, hover, row, space, text};
 use iced::{Alignment, Color, Element, Length, Padding};
 use rustygrade_core::Track;
 
 use super::fit;
+use crate::motion::button;
 use crate::covers_ui::render_cover;
 use crate::views::bold;
 use crate::{App, Message, context_menu, format_mm_ss, icons, reorder, theme};

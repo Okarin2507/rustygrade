@@ -1,8 +1,9 @@
-use iced::widget::{button, column, container, row, scrollable, space, stack, text};
+use iced::widget::{column, container, row, scrollable, space, stack, text};
 use iced::{Alignment, Background, Color, Element, Length, Padding};
 use rustygrade_core::CoverPaths;
 
 use super::cards::{GridArea, artist_caption, card_grid, empty_state, media_card};
+use crate::motion::button;
 use crate::library_view::artist_key;
 use crate::smooth_scroll::smooth;
 use crate::views::bold;

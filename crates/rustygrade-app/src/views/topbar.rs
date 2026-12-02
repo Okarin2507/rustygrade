@@ -2,12 +2,13 @@ use std::time::Duration;
 
 use iced::widget::text::Wrapping;
 use iced::widget::{
-    button, column, container, mouse_area, row, space, stack, text, text_input, tooltip,
+    column, container, mouse_area, row, space, stack, text, text_input, tooltip,
 };
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, mouse};
 
 use super::widgets::orbit_tooltip;
 use super::{bold, outline_button_style};
+use crate::motion::button;
 use crate::{App, LibraryMode, Message, Tab, icons, motion, theme};
 
 fn terminal_badge<'a>(app: &'a App) -> Element<'a, Message> {

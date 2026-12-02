@@ -5,10 +5,11 @@
 use std::path::PathBuf;
 
 use iced::widget::{
-    button, column, container, mouse_area, opaque, row, space, stack, text, text_input,
+    column, container, mouse_area, opaque, row, space, stack, text, text_input,
 };
 use iced::{Alignment, Background, Border, Color, Element, Length};
 
+use crate::motion::button;
 use crate::theme;
 use crate::views::bold;
 use crate::{App, Message};

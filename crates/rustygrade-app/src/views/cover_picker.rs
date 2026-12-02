@@ -1,9 +1,10 @@
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, image, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, image, row, scrollable, space, text, text_input};
 use iced::{Alignment, Background, Color, Element, Length, Padding};
 
 use super::bold;
 use super::widgets::tag_chip;
+use crate::motion::button;
 use crate::cover_fetch::Picker;
 use crate::smooth_scroll::smooth;
 use crate::{App, Message, dialogs, pages, theme};

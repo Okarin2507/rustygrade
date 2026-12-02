@@ -1,12 +1,14 @@
 //! Hover, press and entrance transitions (Avalonia `Transitions` and one-shot `Animation`s),
 //! done inside widgets so moving values only redraw the window without rebuilding `App::view`.
 
+pub mod button;
 mod drawn;
 mod enter;
 mod leaf;
 mod pulse;
 mod scope;
 
+pub use button::button;
 pub use drawn::{
     HEX_HOVER, card_play, corner_tick, hex, hover_bar, hover_icon, under_image, zoom_cover,
 };

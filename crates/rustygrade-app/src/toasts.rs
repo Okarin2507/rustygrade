@@ -6,12 +6,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use iced::widget::canvas::{self, Canvas, Path, Stroke};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, float, row, space, text, tooltip};
+use iced::widget::{column, container, float, row, space, text, tooltip};
 use iced::{
     Alignment, Background, Color, Element, Length, Padding, Point, Rectangle, Renderer,
     Task, Theme, Vector, mouse,
 };
 
+use crate::motion::button;
 use crate::controller::NoticeKind;
 use crate::lyrics_fetch::LyricsBatchState;
 use crate::theme;

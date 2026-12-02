@@ -1,5 +1,5 @@
 use iced::widget::{
-    button, column, container, pick_list, row, scrollable, space, text, text_input, toggler,
+    column, container, pick_list, row, scrollable, space, text, text_input, toggler,
     tooltip,
 };
 use iced::{Alignment, Color, Element, Length, Padding};
@@ -10,6 +10,7 @@ use rustygrade_linux::DiscordRpcStatus;
 
 use super::bold;
 use super::widgets::{orbit_section, orbit_tooltip};
+use crate::motion::button;
 use crate::smooth_scroll::smooth;
 use crate::{App, BridgeOption, DisplayOption, GpuOption, Message, PerfOption, theme};
 

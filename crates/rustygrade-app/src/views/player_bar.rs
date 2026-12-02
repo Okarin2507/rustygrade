@@ -1,10 +1,11 @@
 use iced::widget::canvas::Canvas;
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, row, slider, space, stack, text, tooltip};
+use iced::widget::{column, container, row, slider, space, stack, text, tooltip};
 use iced::{Alignment, Background, Color, Element, Length, Shadow, Vector};
 
 use super::widgets::{SeekStripSpec, VolumeMeterCanvas, seek_strip};
 use super::{bold, link_style};
+use crate::motion::button;
 use crate::covers_ui::render_cover;
 use crate::{App, Message, Tab, format_mm_ss, icons, motion, pages, theme};
 

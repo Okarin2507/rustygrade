@@ -6,7 +6,7 @@ use std::cell::RefCell;
 
 use iced::widget::canvas::{self, Canvas, Path, Stroke, Text as CanvasText};
 use iced::widget::{
-    button, column, container, row, scrollable, space, text, text_input, tooltip,
+    column, container, row, scrollable, space, text, text_input, tooltip,
 };
 use iced::{
     Alignment, Background, Color, Element, Length, Padding, Point, Rectangle, Size, mouse,
@@ -17,6 +17,7 @@ use rustygrade_core::{
     PEQ_RESPONSE_SAMPLE_RATE, PeqBand, PeqProfile,
 };
 
+use crate::motion::button;
 use crate::theme;
 use crate::views::{bold, orbit_tooltip};
 use crate::{App, Message};
