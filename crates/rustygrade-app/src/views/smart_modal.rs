@@ -72,7 +72,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
         .align_y(Alignment::Center);
 
         if needs_val {
-            let mut val_input = text_input(cur_field.hint, &rule.value)
+            let mut val_input = text_input(&theme::hud(cur_field.hint), &rule.value)
                 .size(12)
                 .padding([8, 10])
                 .style(theme::input_style)

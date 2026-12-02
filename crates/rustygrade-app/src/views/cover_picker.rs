@@ -75,7 +75,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
         if pending {
             theme::hud("SEARCHING...").into_owned()
         } else {
-            format!("{n} {}", theme::hud("FOUND"))
+            theme::hud(format!("{n} FOUND")).into_owned()
         }
     };
     let mut status_items: Vec<Element<'_, Message>> = Vec::new();
@@ -293,7 +293,11 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     } else if let Some(c) = p.selected_candidate() {
         text(
             pages::fit(
-                &format!("{} // {}", theme::hud("SELECTED"), theme::caps(&c.title)),
+                &format!(
+                    "{}{}",
+                    theme::t().pick("SELECTED // ", "Selected · "),
+                    theme::caps(&c.title)
+                ),
                 330.0,
                 10.0,
             )
@@ -326,7 +330,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
             corner_color: theme::t().warm,
             width: (app.window_size.width - 48.0).clamp(360.0, 760.0),
             header_right: Some(
-                text(format!("{total} {}", theme::hud("RESULTS")))
+                text(theme::hud(format!("{total} RESULTS")))
                     .size(10)
                     .color(theme::t().text_mute)
                     .into(),

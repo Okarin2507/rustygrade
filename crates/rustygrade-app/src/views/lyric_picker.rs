@@ -86,7 +86,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
         };
         let state_txt = match p.source_state(service) {
             Some(SourceState::Searching) => theme::hud("SEARCHING...").into_owned(),
-            Some(SourceState::Done(n)) => format!("{n} {}", theme::hud("FOUND")),
+            Some(SourceState::Done(n)) => theme::hud(format!("{n} FOUND")).into_owned(),
             Some(SourceState::Failed(err)) => err.clone(),
             None => theme::hud("IDLE").into_owned(),
         };
@@ -116,7 +116,9 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
         let (title, sub): (String, String) = if searching {
             (
                 theme::hud("QUERYING_LYRICS_APIS...").into_owned(),
-                "LRCLIB // NETEASE // KUGOU // LYRICS.OVH".to_owned(),
+                theme::t()
+                    .pick("LRCLIB // NETEASE // KUGOU // LYRICS.OVH", "LRCLIB · NetEase · KuGou · Lyrics.ovh")
+                    .to_owned(),
             )
         } else if let Some(err) = &p.error {
             (err.clone(), theme::hud("EDIT THE QUERY AND SEARCH AGAIN").into_owned())
@@ -343,7 +345,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
             corner_color: theme::t().positive,
             width: (app.window_size.width - 48.0).clamp(420.0, 740.0),
             header_right: Some(
-                text(format!("{} {}", p.items.len(), theme::hud("RESULTS")))
+                text(theme::hud(format!("{} RESULTS", p.items.len())))
                     .size(10)
                     .color(theme::t().text_mute)
                     .into(),

@@ -46,6 +46,7 @@ fn tab_btn<'a>(label: &'a str, on: bool, msg: Message) -> Element<'a, Message> {
     .padding([4, 0])
     .style(|_t, _s| button::Style {
         background: None,
+        text_color: theme::t().text,
         ..Default::default()
     })
     .on_press(msg)

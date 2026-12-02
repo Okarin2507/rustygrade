@@ -7,10 +7,10 @@ use super::t;
 
 /// Words that keep their spelling in a sentence-case label.
 const FIXED: &[&str] = &[
-    "ALSA", "API", "APIs", "BPM", "CD", "CPU", "DAC", "dB", "DSD", "EQ", "FLAC", "FPS", "GPU",
+    "AAC", "AIFF", "ALAC", "ALSA", "APE", "API", "APIs", "BPM", "CD", "CPU", "DAC", "dB", "DSD", "EQ", "F5", "FLAC", "FPS", "GPU",
     "Hz", "ID", "iGPU", "dGPU", "iTunes", "JSON", "kbps", "kHz", "KuGou", "LRC", "LRCLIB", "LUFS", "M3U",
-    "M3U8", "MP3", "MPRIS", "MusicBrainz", "NetEase", "OST", "PCM", "PEQ", "PipeWire", "Q",
-    "ReplayGain", "RPC", "StatusNotifier", "URL", "VSync", "Wayland", "X11", "ZIP", "Deezer",
+    "M3U8", "MP3", "MPRIS", "MusicBrainz", "NetEase", "OGG", "OST", "PCM", "PEQ", "PipeWire", "Q",
+    "ReplayGain", "RPC", "rsgain", "StatusNotifier", "URL", "VSync", "WAV", "Wayland", "WMA", "X11", "ZIP", "Deezer",
     "Discogs", "Discord", "Rustygrade", "Lonetrail", "Material",
 ];
 

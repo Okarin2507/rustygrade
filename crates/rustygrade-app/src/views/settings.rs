@@ -9,7 +9,7 @@ use rustygrade_core::{
 use rustygrade_linux::DiscordRpcStatus;
 
 use super::bold;
-use super::widgets::{orbit_section, orbit_tooltip};
+use super::widgets::{orbit_section, orbit_tooltip, orbit_tooltip_verbatim};
 use crate::motion::button;
 use crate::smooth_scroll::smooth;
 use crate::{App, BridgeOption, DisplayOption, GpuOption, Message, PerfOption, theme};
@@ -83,7 +83,7 @@ fn telemetry_tile<'a>(
             border: theme::surface_border(theme::t().line, theme::t().radius.card),
             ..Default::default()
         });
-    orbit_tooltip(tile, tip, accent, tooltip::Position::Bottom)
+    orbit_tooltip_verbatim(tile, tip, accent, tooltip::Position::Bottom)
 }
 
 fn power_telemetry_value(profile: rustygrade_linux::PowerProfile, anim_on: bool) -> String {

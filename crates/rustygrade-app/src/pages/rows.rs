@@ -115,6 +115,12 @@ pub(crate) fn track_row<'a>(
         space::horizontal().width(26).into()
     };
 
+    // Secondary text of the active row sits on Material's container fill.
+    let muted = if active {
+        theme::t().pick(theme::t().text_mute, theme::t().on_active_container)
+    } else {
+        theme::t().text_mute
+    };
     body = body
         .push(
             column![
@@ -125,7 +131,7 @@ pub(crate) fn track_row<'a>(
                     .wrapping(Wrapping::None),
                 text(fit(&theme::caps(&track.artist), 760.0, 12.0).into_owned())
                     .size(12)
-                    .color(theme::t().text_mute)
+                    .color(muted)
                     .wrapping(Wrapping::None),
             ]
             .spacing(3)
@@ -136,7 +142,7 @@ pub(crate) fn track_row<'a>(
             container(
                 text(format_mm_ss(track.duration))
                     .size(13)
-                    .color(theme::t().text_mute),
+                    .color(muted),
             )
             .width(76)
             .align_x(Alignment::Center),

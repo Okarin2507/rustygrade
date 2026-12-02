@@ -278,6 +278,7 @@ fn lyric_style(active_alpha: f32) -> impl Fn(&Theme, button::Status) -> button::
         };
         button::Style {
             background: bg,
+            text_color: theme::t().on_media,
             border: Border {
                 radius: theme::t().radius.row.into(),
                 ..Border::default()

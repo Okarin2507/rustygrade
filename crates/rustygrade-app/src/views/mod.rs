@@ -15,7 +15,7 @@ mod widgets;
 
 pub use mini_player::render_mini_player;
 pub(crate) use format::{albums as fmt_albums, fmt_audio_rate, tracks as fmt_tracks};
-pub(crate) use widgets::{SeekStripSpec, orbit_tooltip, seek_strip};
+pub(crate) use widgets::{SeekStripSpec, orbit_tooltip, orbit_tooltip_verbatim, seek_strip};
 
 use iced::widget::{column, container, mouse_area, opaque, space, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};

@@ -545,6 +545,10 @@ mod tests {
                 }
                 assert!(contrast(t.on_primary, t.primary_pressed) >= 4.5);
                 assert!(contrast(t.on_active_container, t.active_container) >= 4.5);
+                for fg in [t.accent, t.active, t.positive] {
+                    let c = contrast(fg, t.active_container);
+                    assert!(c >= 3.0, "{accent:?} dark={dark}: role on container {c:.2}");
+                }
                 assert!(contrast(t.on_media, t.media_surface) >= 4.5);
             }
         }

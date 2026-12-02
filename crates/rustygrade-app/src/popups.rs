@@ -14,7 +14,7 @@ use crate::covers_ui::render_cover;
 use crate::pages::fit;
 use crate::smooth_scroll::smooth;
 use crate::theme;
-use crate::views::{bold, orbit_tooltip};
+use crate::views::{bold, orbit_tooltip, orbit_tooltip_verbatim};
 use crate::{App, Message};
 
 const WIDTH: f32 = 320.0;
@@ -288,7 +288,7 @@ fn queue_row<'a>(
         container(
             text(format!("{}", i + 1))
                 .size(10)
-                .color(theme::t().line_strong),
+                .color(theme::t().pick(theme::t().line_strong, theme::t().text_mute)),
         )
         .width(20)
         .align_x(Alignment::Center)
@@ -306,7 +306,11 @@ fn queue_row<'a>(
                 .wrapping(iced::widget::text::Wrapping::None),
             text(fit(&theme::caps(&t.artist), 200.0, theme::t().pick(9.0, 11.0)).into_owned())
                 .size(theme::t().pick(9.0, 11.0))
-                .color(theme::t().text_mute)
+                .color(if current {
+                    theme::t().pick(theme::t().text_mute, theme::t().on_active_container)
+                } else {
+                    theme::t().text_mute
+                })
                 .wrapping(iced::widget::text::Wrapping::None),
         ]
         .spacing(2)
@@ -327,8 +331,7 @@ fn queue_row<'a>(
             .width(2)
             .height(32)
             .style(theme::fill_style(if by_hand {
-                // A Lonetrail stripe; Material has no ornaments
-                theme::t().pick(theme::t().active, Color::TRANSPARENT)
+                theme::t().active
             } else {
                 Color::TRANSPARENT
             }));
@@ -426,7 +429,7 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             container(
                 text(theme::hud(end))
                     .size(theme::t().pick(10.0, 12.0))
-                    .color(theme::t().line_strong),
+                    .color(theme::t().pick(theme::t().line_strong, theme::t().text_mute)),
             )
                 .padding(16)
                 .width(Length::Fill)
@@ -949,15 +952,16 @@ fn output_tab<'a>(app: &'a App) -> Element<'a, Message> {
                 if !info.is_empty() {
                     info.push_str("\n\n");
                 }
-                info.push_str(
+                info.push_str(&theme::hud(
                     "THE CARD IS TAKEN FROM PIPEWIRE WHILE SELECTED. EQ, REPLAYGAIN AND CROSSFADE ARE OFF.",
-                );
+                ));
                 if !app.direct_volume_hint.is_empty() {
                     info.push_str("\n\n");
                     info.push_str(&app.direct_volume_hint);
                 }
             }
-            col = col.push(orbit_tooltip(
+            // Sample formats and mixer control names: shown as the hardware spells them.
+            col = col.push(orbit_tooltip_verbatim(
                 rows,
                 info,
                 theme::t().positive,

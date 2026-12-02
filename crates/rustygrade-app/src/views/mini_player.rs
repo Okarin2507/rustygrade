@@ -169,6 +169,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
                 } else {
                     None
                 },
+                text_color: theme::t().text,
                 border: Border {
                     color: Color::TRANSPARENT,
                     width: 0.0,
@@ -337,7 +338,8 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
     .height(Length::Fill)
     .style(|_t| container::Style {
         background: Some(Background::Color(theme::t().surface_deep)),
-        border: theme::surface_border(theme::t().line, 0.0),
+        // The edge of an undecorated window: kept in every theme.
+        border: theme::control_border(theme::t().line, 0.0),
         text_color: Some(theme::t().text),
         ..Default::default()
     });

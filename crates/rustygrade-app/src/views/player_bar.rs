@@ -156,7 +156,7 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
         ]
         .width(Length::Fixed(98.0))
         .height(24),
-        container(text(vol_label).size(10).font(bold()).color(theme::t().text))
+        container(text(theme::hud(vol_label)).size(10).font(bold()).color(theme::t().text))
             .padding([4, 8])
             .style(move |_t| container::Style {
                 background: Some(Background::Color(theme::t().raised)),

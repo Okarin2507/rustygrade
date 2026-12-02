@@ -294,10 +294,20 @@ pub(crate) fn orbit_tooltip<'a>(
     accent: Color,
     pos: tooltip::Position,
 ) -> Element<'a, Message> {
+    orbit_tooltip_verbatim(content, theme::hud(tip).into_owned(), accent, pos)
+}
+
+/// [`orbit_tooltip`] with text that must not be reworded: names, sample formats, mixer controls.
+pub(crate) fn orbit_tooltip_verbatim<'a>(
+    content: impl Into<Element<'a, Message>>,
+    tip: String,
+    accent: Color,
+    pos: tooltip::Position,
+) -> Element<'a, Message> {
     tooltip(
         content,
         container(
-            text(theme::hud(tip))
+            text(tip)
                 .size(theme::t().pick(11.0, 12.0))
                 .color(theme::t().text)
                 .wrapping(Wrapping::Word),

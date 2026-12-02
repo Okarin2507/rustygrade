@@ -82,6 +82,8 @@ fn round_btn<'a>(icon: Element<'a, Message>, msg: Message) -> Element<'a, Messag
                 Color::TRANSPARENT
             },
         )),
+        // Also the color of the press ripple.
+        text_color: theme::t().on_media,
         border: Border {
             radius: theme::t().pick(0.0, theme::t().radius.icon).into(),
             ..Border::default()
@@ -307,15 +309,15 @@ fn build_quality_info(
         fields.push(crate::views::fmt_audio_rate(r));
     }
     if bits > 0 {
-        fields.push(format!("{bits}-BIT"));
+        fields.push(theme::hud(format!("{bits}-BIT")).into_owned());
     }
     if track.bitrate_kbps > 0 {
-        fields.push(format!("{} KBPS", track.bitrate_kbps));
+        fields.push(theme::hud(format!("{} KBPS", track.bitrate_kbps)).into_owned());
     }
     if fields.is_empty() && audio_path.output.is_none() {
         return None;
     }
-    let spec = theme::hud(fields.join(" · ")).into_owned();
+    let spec = fields.join(" · ");
 
     let (status_label, status_color, is_perfect) = match bit_perfect_kind {
         BitPerfectKind::Perfect => ("BIT-PERFECT", theme::t().media_positive, true),
@@ -417,7 +419,7 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
     } else {
         info.status_color
     };
-    Some(crate::views::orbit_tooltip(
+    Some(crate::views::orbit_tooltip_verbatim(
         badge_row,
         info.tooltip,
         tip_accent,
@@ -800,7 +802,7 @@ fn panel<'a>(
             space::horizontal().width(0).into()
         }
     } else {
-        text(theme::hud(crate::views::fmt_tracks(upcoming_total)))
+        text(crate::views::fmt_tracks(upcoming_total))
             .size(theme::t().pick(10.0, 12.0))
             .color(theme::with_alpha(theme::t().on_media, 0.45))
             .into()

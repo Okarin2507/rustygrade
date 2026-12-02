@@ -165,6 +165,14 @@ fn kind_label(kind: NoticeKind) -> (&'static str, &'static str) {
     }
 }
 
+/// Labels whose detail is the app's own wording (counts, instructions), never a name or an error.
+const STATIC_DETAIL: &[&str] = &[
+    "ARCHIVE_IMPORTED", "AUDIO_ENGINE_STOPPED", "AUDIO_OUTPUT_FAILED", "AUTO_REPLAYGAIN",
+    "BACKUP_EXPORTED", "COVERS_RESYNCED", "IMPORT_IN_PROGRESS", "LIBRARY_SYNCED",
+    "LIBRARY_UPDATED", "LYRICS_", "MISSING_FILES", "REPLAYGAIN", "RESCAN", "RESYNC_COVERS",
+    "SCAN_", "TAGS_SAVED",
+];
+
 /// Material words the `LABEL // detail` label of a notice. The detail can be a file or track name, so
 /// it is kept as it is.
 fn notice_text(s: &str) -> std::borrow::Cow<'_, str> {
@@ -173,10 +181,18 @@ fn notice_text(s: &str) -> std::borrow::Cow<'_, str> {
     }
     // The one notice whose label part holds a name (a playlist's): `IMPORTED <name> // …`.
     if let Some(rest) = s.strip_prefix("IMPORTED ") {
-        return format!("Imported {rest}").into();
+        return match rest.rsplit_once(" // ") {
+            Some((name, counts)) => format!("Imported {name} · {}", theme::hud(counts)).into(),
+            None => format!("Imported {rest}").into(),
+        };
     }
     match s.split_once(" // ") {
+        Some((label, rest)) if STATIC_DETAIL.iter().any(|p| label.starts_with(p)) => {
+            format!("{} · {}", theme::hud(label), theme::hud(rest)).into()
+        }
         Some((label, rest)) => format!("{} · {rest}", theme::hud(label)).into(),
+        // A bare code (`REPLAYGAIN_STARTED`); other one-part notices can be error text.
+        None if s.contains('_') && !s.contains(['.', '/']) => theme::hud(s),
         None => s.into(),
     }
 }

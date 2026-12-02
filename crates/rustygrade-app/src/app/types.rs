@@ -107,7 +107,7 @@ pub struct SmartFieldOption {
 
 impl fmt::Display for SmartFieldOption {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.label)
+        f.write_str(&crate::theme::hud(self.label))
     }
 }
 
@@ -119,7 +119,7 @@ pub struct SmartOpOption {
 
 impl fmt::Display for SmartOpOption {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.label)
+        f.write_str(&crate::theme::hud(self.label))
     }
 }
 
@@ -131,7 +131,7 @@ pub struct SmartSortOption {
 
 impl fmt::Display for SmartSortOption {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.label)
+        f.write_str(&crate::theme::hud(self.label))
     }
 }
 

@@ -3,6 +3,7 @@
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 
 use iced::Font;
 use iced::advanced::graphics::text::{cosmic_text::fontdb, font_system};
@@ -55,8 +56,18 @@ pub fn sync_family(decor: Decor) {
         };
         db.set_sans_serif_family(family);
         // Loading a font bumps the font system's version, which is how paragraphs learn that they have
-        // to be shaped again. A face that is already there changes nothing else.
+        // to be shaped again. The duplicate face it adds is dropped at once.
+        let known: HashSet<fontdb::ID> = fonts.raw().db().faces().map(|f| f.id).collect();
         fonts.load_font(Cow::Owned(ROBOTO[0].to_vec()));
+        let db = fonts.raw().db_mut();
+        let added: Vec<fontdb::ID> = db
+            .faces()
+            .map(|f| f.id)
+            .filter(|id| !known.contains(id))
+            .collect();
+        for id in added {
+            db.remove_face(id);
+        }
     });
 }
 
@@ -92,5 +103,8 @@ mod tests {
 
         sync_family(Decor::Lonetrail);
         assert_eq!(family().0, system);
+        sync_family(Decor::Material);
+        assert_eq!(family().1, faces, "switching must not pile up faces");
+        sync_family(Decor::Lonetrail);
     }
 }
