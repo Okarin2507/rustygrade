@@ -196,6 +196,7 @@ pub async fn run_coordinator(
         async move { enable_tray.then_some(TrayService::start().await) },
     );
     let mut ppd_rx = Some(ppd_rx);
+    let mut scheme_rx = Some(rustygrade_linux::portal::watch_color_scheme());
     let render_tier = RenderTier::resolve(startup.settings.performance_mode, power_profile);
     mpv.set_poll_interval(Duration::from_millis(render_tier.poll_interval_ms));
     let _ = ui_tx.send(ControllerEvent::PowerTierChanged {
@@ -455,6 +456,14 @@ pub async fn run_coordinator(
                         coord.apply_render_tier();
                     }
                     None => ppd_rx = None,
+                }
+            }
+            dark = recv_opt(&mut scheme_rx) => {
+                match dark {
+                    Some(dark) => {
+                        let _ = coord.ui_tx.send(ControllerEvent::SystemColorScheme { dark });
+                    }
+                    None => scheme_rx = None,
                 }
             }
             mpris_cmd = recv_opt(&mut coord.mpris_rx) => {

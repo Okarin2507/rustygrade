@@ -23,7 +23,7 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let open = app.active_tab == Tab::NowPlaying;
     let overlay_player = (open || app.fs_anim.is_some()).then(|| content(app, accent));
-    let color = crate::motion::lerp_color(theme::t().media_surface, app.accent_anim.current_glow, 0.22);
+    let color = crate::motion::lerp_color(theme::t().media_surface, theme::t().glow, 0.22);
     let mut children = vec![workspace];
     children.extend(overlay_player);
     Element::new(Reveal {

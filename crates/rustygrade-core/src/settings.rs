@@ -57,6 +57,28 @@ pub enum DirectVolumeBridge {
     HardwareOnly,
 }
 
+/// The look of the whole UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UiTheme {
+    /// The Orbit Terminal look: always dark, hard edges.
+    #[default]
+    Lonetrail,
+    /// Material 3, colored from the cover accent.
+    Material,
+}
+
+/// Dark or light, for themes that have both (Lonetrail ignores it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ColorSchemePref {
+    /// Follow the desktop's preference; dark when it has none.
+    #[default]
+    System,
+    Dark,
+    Light,
+}
+
 /// Persistent settings stored in `~/.rustygrade/native-settings.json` (PascalCase for C# parity).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
@@ -81,6 +103,8 @@ pub struct AppSettings {
     /// Automatically apply ReplayGain 2.0 tags via `rsgain` when tracks are added or updated.
     pub auto_replay_gain: bool,
     pub accent_from_cover: bool,
+    pub ui_theme: UiTheme,
+    pub color_scheme: ColorSchemePref,
     pub mini_x: Option<i32>,
     pub mini_y: Option<i32>,
     pub library_view: String,
@@ -127,6 +151,8 @@ impl Default for AppSettings {
             scan_on_startup: false,
             auto_replay_gain: false,
             accent_from_cover: true,
+            ui_theme: UiTheme::Lonetrail,
+            color_scheme: ColorSchemePref::System,
             mini_x: None,
             mini_y: None,
             library_view: "albums".to_owned(),
@@ -306,6 +332,32 @@ mod tests {
         assert_eq!(s.enable_discord_rpc, def.enable_discord_rpc);
         assert!(!s.scan_on_startup);
         assert!(!s.auto_replay_gain);
+    }
+
+    #[test]
+    fn theme_settings_round_trip_and_default_when_missing_or_unknown() {
+        let old = AppSettings::parse_lenient(r#"{"Volume":0.4}"#).unwrap();
+        assert_eq!(old.ui_theme, UiTheme::Lonetrail);
+        assert_eq!(old.color_scheme, ColorSchemePref::System);
+
+        let set = AppSettings {
+            ui_theme: UiTheme::Material,
+            color_scheme: ColorSchemePref::Light,
+            ..AppSettings::default()
+        };
+        let json = serde_json::to_string(&set).unwrap();
+        assert!(json.contains(r#""UiTheme":"material""#));
+        assert!(json.contains(r#""ColorScheme":"light""#));
+        let back = AppSettings::parse_lenient(&json).unwrap();
+        assert_eq!(back.ui_theme, UiTheme::Material);
+        assert_eq!(back.color_scheme, ColorSchemePref::Light);
+
+        let odd =
+            AppSettings::parse_lenient(r#"{"UiTheme":"neon","ColorScheme":"sepia","Volume":0.4}"#)
+                .unwrap();
+        assert_eq!(odd.ui_theme, UiTheme::Lonetrail);
+        assert_eq!(odd.color_scheme, ColorSchemePref::System);
+        assert_eq!(odd.volume, 0.4);
     }
 
     #[test]

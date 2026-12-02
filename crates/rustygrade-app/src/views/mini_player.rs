@@ -124,7 +124,7 @@ fn mini_marquee(s: &str, max_w: f32, font_px: f32, hovered: bool, phase: f32) ->
 }
 
 pub fn render_mini_player(app: &App) -> Element<'_, Message> {
-    let accent = app.accent_anim.current_accent;
+    let accent = theme::t().accent;
     let max_dur = app.duration_s.max(1.0);
     let pos = app
         .seeking_pos

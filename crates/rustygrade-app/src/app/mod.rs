@@ -28,7 +28,8 @@ use iced::widget::{Id, operation};
 use iced::{Element, Size, Subscription, Task, Theme, event};
 use rustygrade_audio::{AudioPath, BitPerfectKind};
 use rustygrade_core::{
-    Album, AppSettings, ArtistSummary, CollectionsData, CoverPaths, LyricsDoc, PlayStats, Track,
+    Album, AppSettings, ArtistSummary, CollectionsData, ColorSchemePref, CoverPalette, CoverPaths,
+    LyricsDoc, PlayStats, Track, UiTheme,
 };
 use rustygrade_linux::{
     DiscordRpcStatus, GraphicsPolicyReport, PowerProfile, RenderTier, SingleInstance,
@@ -51,7 +52,7 @@ use crate::lyrics_fetch;
 use crate::motion;
 use crate::pages;
 use crate::playback::RepeatMode;
-use crate::theme::{self, AccentAnimator};
+use crate::theme::{self, ThemeAnimator};
 use crate::toasts;
 use crate::views;
 
@@ -159,7 +160,17 @@ pub fn run() -> iced::Result {
     };
     let _ = BOOTSTRAP_HANDOFF.set(Mutex::new(Some(handoff)));
 
+    // Read before the first frame, so a light desktop does not flash dark at startup.
+    let system_dark = if settings.ui_theme == UiTheme::Material
+        && settings.color_scheme == ColorSchemePref::System
+    {
+        rustygrade_linux::portal::prefers_dark_blocking(Duration::from_millis(250)).unwrap_or(true)
+    } else {
+        true
+    };
+
     let app_init = InitialAppConfig {
+        system_dark,
         cmd_tx,
         settings,
         graphics_report,
@@ -234,6 +245,7 @@ struct InitialAppConfig {
     initial_vol: f64,
     initial_device: String,
     initial_tier: RenderTier,
+    system_dark: bool,
 }
 
 pub struct App {
@@ -258,10 +270,15 @@ pub struct App {
     pub power_profile: PowerProfile,
     pub render_tier: RenderTier,
     pub covers: CoverCache,
-    pub accent_anim: AccentAnimator,
-    pub orbit_theme: Theme,
-    /// Color tokens the UI draws with; installed for `view`/`theme` (see `theme::install`).
-    pub ui_tokens: theme::Tokens,
+    /// The tokens the UI is drawn with; [`theme::t`] mirrors `theme_anim.current` while drawing.
+    pub theme_anim: ThemeAnimator,
+    pub iced_theme: Theme,
+    /// Palette of the playing cover (Orbit's when there is none).
+    pub cover_palette: CoverPalette,
+    /// The desktop's light/dark preference; dark until the portal says otherwise.
+    pub system_dark: bool,
+    /// `RETRO_THEME`: forces a theme for screenshots, over the settings.
+    pub theme_override: Option<(UiTheme, bool)>,
     /// Monotonic animation phase; speed is integrated per frame so play/pause never jumps.
     pub anim_phase: f64,
     /// Mini-player was moved since the last `push_settings()`.
@@ -456,8 +473,12 @@ impl App {
             _ => LibraryMode::Albums,
         };
 
-        let accent_anim = AccentAnimator::default();
-        let orbit_theme = theme::orbit_theme(accent_anim.current_accent, &theme::Tokens::LONETRAIL);
+        let cover_palette = CoverPalette::ORBIT_DEFAULT;
+        let theme_override = theme::env_override();
+        let tokens = theme::resolve(&cfg.settings, theme_override, cfg.system_dark, cover_palette);
+        theme::sync_family(tokens.decor);
+        let theme_anim = ThemeAnimator::new(tokens);
+        let iced_theme = theme::iced_theme(&tokens);
 
         let mut state = Self {
             cmd_tx: cfg.cmd_tx,
@@ -481,9 +502,11 @@ impl App {
             power_profile: PowerProfile::Unknown,
             render_tier: cfg.initial_tier,
             covers: CoverCache::default(),
-            accent_anim,
-            orbit_theme,
-            ui_tokens: theme::Tokens::LONETRAIL,
+            theme_anim,
+            iced_theme,
+            cover_palette,
+            system_dark: cfg.system_dark,
+            theme_override,
             anim_phase: 0.0,
             mini_pos_dirty: false,
             last_frame_at: None,
@@ -655,8 +678,28 @@ impl App {
     }
 
     fn theme(&self, _window: iced::window::Id) -> Theme {
-        theme::install(self.ui_tokens);
-        self.orbit_theme.clone()
+        theme::install(self.theme_anim.current);
+        self.iced_theme.clone()
+    }
+
+    /// Retargets the token fade after the theme, light/dark or the playing cover changed.
+    pub(super) fn refresh_theme(&mut self) {
+        let target = theme::resolve(
+            &self.settings,
+            self.theme_override,
+            self.system_dark,
+            self.cover_palette,
+        );
+        if *self.theme_anim.target() == target {
+            return;
+        }
+        theme::sync_family(target.decor);
+        let animate = self.animations_enabled()
+            && self.window_visible
+            && self.main_window.is_some()
+            && !self.main_window_minimized;
+        self.theme_anim.set_target(target, animate);
+        self.iced_theme = theme::iced_theme(&self.theme_anim.current);
     }
 
     pub fn animations_enabled(&self) -> bool {
@@ -680,7 +723,7 @@ impl App {
             self.mini_window.is_some() && (self.mini_hovered || (self.is_playing && mini_no_cover));
         (main_active
             && (self.motion_running()
-                || self.accent_anim.is_animating()
+                || self.theme_anim.is_animating()
                 || self.toasts.animating()
                 || self.scan.is_some()
                 || self
@@ -696,7 +739,7 @@ impl App {
     /// coverless playing mini disc).
     fn needs_fast_anim_tick(&self) -> bool {
         self.fs_anim.is_some()
-            || self.accent_anim.is_animating()
+            || self.theme_anim.is_animating()
             || self.toasts.animating()
             || self.mini_hovered
             || self.motion_running()
@@ -714,9 +757,9 @@ impl App {
         self.fs_blur_at = None;
         self.fs_blur_prev = None;
         self.mini_marquee_phase = 0.0;
-        if self.accent_anim.is_animating() {
-            self.accent_anim.finish();
-            self.orbit_theme = theme::orbit_theme(self.accent_anim.current_accent, &self.ui_tokens);
+        if self.theme_anim.is_animating() {
+            self.theme_anim.finish();
+            self.iced_theme = theme::iced_theme(&self.theme_anim.current);
         }
         self.toasts.finish_exiting();
         self.fs_lyric_prev = None;
@@ -1095,6 +1138,8 @@ impl App {
             | Message::SetGpuPreference(_)
             | Message::SetDisplayBackend(_)
             | Message::SetPerformanceMode(_)
+            | Message::SetUiTheme(_)
+            | Message::SetColorScheme(_)
             | Message::ToggleAnimations(_)
             | Message::SetDirectBridge(_)
             | Message::ToggleTray(_)
@@ -1307,7 +1352,7 @@ impl App {
 
     fn view(&self, window_id: iced::window::Id) -> Element<'_, Message> {
         let _span = tracing::trace_span!("app_view").entered();
-        theme::install(self.ui_tokens);
+        theme::install(self.theme_anim.current);
         if self.mini_window == Some(window_id) {
             views::render_mini_player(self)
         } else {

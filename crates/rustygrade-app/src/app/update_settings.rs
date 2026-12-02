@@ -621,6 +621,18 @@ impl App {
                 self.push_settings();
                 snap
             }
+            Message::SetUiTheme(theme) => {
+                self.settings.ui_theme = theme;
+                self.refresh_theme();
+                self.push_settings();
+                Task::none()
+            }
+            Message::SetColorScheme(scheme) => {
+                self.settings.color_scheme = scheme;
+                self.refresh_theme();
+                self.push_settings();
+                Task::none()
+            }
             Message::ToggleAnimations(v) => {
                 self.settings.enable_animations = v;
                 let snap = self.sync_animations();

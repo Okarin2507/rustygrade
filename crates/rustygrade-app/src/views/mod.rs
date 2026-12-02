@@ -18,16 +18,11 @@ pub(crate) use format::{albums as fmt_albums, fmt_audio_rate, tracks as fmt_trac
 pub(crate) use widgets::{SeekStripSpec, orbit_tooltip, seek_strip};
 
 use iced::widget::{button, column, container, mouse_area, opaque, space, stack, text};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::{App, Message, Tab, context_menu, dialogs, fullscreen, popups, theme, toasts};
 
-pub(crate) fn bold() -> Font {
-    Font {
-        weight: iced::font::Weight::Bold,
-        ..Font::DEFAULT
-    }
-}
+pub(crate) use crate::theme::bold;
 
 /// A text button that looks like plain text and lightens on hover (artist links).
 pub(crate) fn link_style(color: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
@@ -146,7 +141,7 @@ fn view_drop_overlay<'a>(accent: Color) -> Element<'a, Message> {
 }
 
 pub fn render_app(app: &App) -> Element<'_, Message> {
-    let accent = app.accent_anim.current_accent;
+    let accent = theme::t().accent;
     let shown = app.shown_tab();
     let body = match shown {
         Tab::Library | Tab::NowPlaying => library::view_library(app, accent),
@@ -267,7 +262,7 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
         ..Default::default()
     });
 
-    let workspace: Element<'_, Message> = fullscreen::view(app, workspace.into(), accent);
+    let workspace: Element<'_, Message> = fullscreen::view(app, workspace.into(), theme::t().media_accent);
     let workspace = popups::overlay(app, workspace, accent);
     // Keep resize handles above the main workspace/popups, but beneath modal dialogs and context menus.
     let mut layers: Vec<Element<'_, Message>> = vec![

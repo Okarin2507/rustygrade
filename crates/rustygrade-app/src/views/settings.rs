@@ -3,7 +3,9 @@ use iced::widget::{
     tooltip,
 };
 use iced::{Alignment, Border, Color, Element, Length, Padding};
-use rustygrade_core::{DirectVolumeBridge, DisplayBackend, GpuPreference, PerformanceMode};
+use rustygrade_core::{
+    ColorSchemePref, DirectVolumeBridge, DisplayBackend, GpuPreference, PerformanceMode, UiTheme,
+};
 use rustygrade_linux::DiscordRpcStatus;
 
 use super::bold;
@@ -248,6 +250,67 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
     } else {
         ("HIDDEN (DRAG TOP BAR TO MOVE)", theme::t().positive)
     };
+    let theme_chip = |label: &'static str, on: bool, msg: Message| {
+        button(
+            container(text(theme::hud(label)).size(11).font(bold()))
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+        )
+        .width(Length::Fixed(112.0))
+        .padding([7, 12])
+        .style(theme::chip_style(on))
+        .on_press(msg)
+    };
+    let ui_theme = app.settings.ui_theme;
+    let scheme = app.settings.color_scheme;
+    let mut appearance_rows = column![setting_row(
+        "THEME",
+        "Lonetrail is the dark Orbit Terminal look. Material follows Material 3, colored from the current album cover.",
+        theme::t().warm,
+        row![
+            theme_chip(
+                "LONETRAIL",
+                ui_theme == UiTheme::Lonetrail,
+                Message::SetUiTheme(UiTheme::Lonetrail),
+            ),
+            theme_chip(
+                "MATERIAL",
+                ui_theme == UiTheme::Material,
+                Message::SetUiTheme(UiTheme::Material),
+            ),
+        ]
+        .spacing(8)
+        .into(),
+    )]
+    .spacing(12);
+    if ui_theme == UiTheme::Material {
+        appearance_rows = appearance_rows.push(setting_row(
+            "LIGHT / DARK",
+            "System follows the desktop's color scheme preference, live.",
+            theme::t().warm,
+            row![
+                theme_chip(
+                    "SYSTEM",
+                    scheme == ColorSchemePref::System,
+                    Message::SetColorScheme(ColorSchemePref::System),
+                ),
+                theme_chip(
+                    "LIGHT",
+                    scheme == ColorSchemePref::Light,
+                    Message::SetColorScheme(ColorSchemePref::Light),
+                ),
+                theme_chip(
+                    "DARK",
+                    scheme == ColorSchemePref::Dark,
+                    Message::SetColorScheme(ColorSchemePref::Dark),
+                ),
+            ]
+            .spacing(8)
+            .into(),
+        ));
+    }
+    let appearance = orbit_section("APPEARANCE", theme::t().warm, appearance_rows.into());
+
     let graphics = orbit_section(
         "GRAPHICS_&_DISPLAY",
         theme::t().active,
@@ -719,6 +782,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
         scrollable(
             column![
                 telemetry,
+                appearance,
                 graphics,
                 audio_sys,
                 artwork_apis,

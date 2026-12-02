@@ -258,6 +258,10 @@ pub enum ControllerEvent {
         profile: PowerProfile,
         tier: RenderTier,
     },
+    /// The desktop's light/dark preference, at startup and on every change.
+    SystemColorScheme {
+        dark: bool,
+    },
     SettingsSaved(AppSettings),
     Notice {
         kind: NoticeKind,

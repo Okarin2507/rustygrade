@@ -1,123 +1,67 @@
-use std::time::{Duration, Instant};
-
 use iced::widget::{button, container};
 use iced::{Background, Border, Color, Shadow, Theme, Vector, theme};
-use rustygrade_core::CoverPalette;
+use rustygrade_core::{AppSettings, ColorSchemePref, CoverPalette, UiTheme};
 
+mod animator;
+mod font;
+mod label;
 mod tokens;
-pub use tokens::{Tokens, install, t};
-
-const FADE_DURATION: Duration = Duration::from_millis(400);
+pub use animator::ThemeAnimator;
+pub use font::{bold, sync_family};
+pub use label::{caps, hud, tracked};
+pub use tokens::{Decor, Tokens, install, t};
 
 pub fn color_from_rgb8(rgb: [u8; 3]) -> Color {
     Color::from_rgb8(rgb[0], rgb[1], rgb[2])
-}
-
-#[derive(Debug, Clone)]
-pub struct AccentAnimator {
-    from_accent: Color,
-    to_accent: Color,
-    pub current_accent: Color,
-    from_glow: Color,
-    to_glow: Color,
-    pub current_glow: Color,
-    started_at: Option<Instant>,
-}
-
-impl Default for AccentAnimator {
-    fn default() -> Self {
-        let def = CoverPalette::ORBIT_DEFAULT;
-        let accent = color_from_rgb8(def.accent);
-        let glow = color_from_rgb8(def.glow);
-        Self {
-            from_accent: accent,
-            to_accent: accent,
-            current_accent: accent,
-            from_glow: glow,
-            to_glow: glow,
-            current_glow: glow,
-            started_at: None,
-        }
-    }
-}
-
-impl AccentAnimator {
-    pub fn set_target(&mut self, palette: CoverPalette, animate: bool) {
-        let target_accent = color_from_rgb8(palette.accent);
-        let target_glow = color_from_rgb8(palette.glow);
-
-        if !animate
-            || (approx_eq_color(self.current_accent, target_accent)
-                && approx_eq_color(self.current_glow, target_glow))
-        {
-            self.from_accent = target_accent;
-            self.to_accent = target_accent;
-            self.current_accent = target_accent;
-            self.from_glow = target_glow;
-            self.to_glow = target_glow;
-            self.current_glow = target_glow;
-            self.started_at = None;
-            return;
-        }
-
-        self.from_accent = self.current_accent;
-        self.to_accent = target_accent;
-        self.from_glow = self.current_glow;
-        self.to_glow = target_glow;
-        self.started_at = Some(Instant::now());
-    }
-
-    pub fn is_animating(&self) -> bool {
-        self.started_at.is_some()
-    }
-
-    pub fn finish(&mut self) {
-        self.from_accent = self.to_accent;
-        self.current_accent = self.to_accent;
-        self.from_glow = self.to_glow;
-        self.current_glow = self.to_glow;
-        self.started_at = None;
-    }
-
-    pub fn tick(&mut self) -> bool {
-        self.tick_at(Instant::now())
-    }
-
-    pub fn tick_at(&mut self, now: Instant) -> bool {
-        let Some(start) = self.started_at else {
-            return false;
-        };
-        let p = (now.saturating_duration_since(start).as_secs_f32() / FADE_DURATION.as_secs_f32())
-            .clamp(0.0, 1.0);
-        let ease = 1.0 - (1.0 - p).powi(3);
-        self.current_accent = crate::motion::lerp_color(self.from_accent, self.to_accent, ease);
-        self.current_glow = crate::motion::lerp_color(self.from_glow, self.to_glow, ease);
-        if p >= 1.0 {
-            self.current_accent = self.to_accent;
-            self.current_glow = self.to_glow;
-            self.started_at = None;
-        }
-        self.started_at.is_some()
-    }
-}
-
-fn approx_eq_color(a: Color, b: Color) -> bool {
-    (a.r - b.r).abs() < 0.002 && (a.g - b.g).abs() < 0.002 && (a.b - b.b).abs() < 0.002
 }
 
 pub fn with_alpha(c: Color, a: f32) -> Color {
     Color { a, ..c }
 }
 
+/// `RETRO_THEME=lonetrail|material-dark|material-light`: the screenshot harness's theme.
+pub fn env_override() -> Option<(UiTheme, bool)> {
+    match std::env::var("RETRO_THEME").ok()?.as_str() {
+        "lonetrail" => Some((UiTheme::Lonetrail, true)),
+        "material-dark" => Some((UiTheme::Material, true)),
+        "material-light" => Some((UiTheme::Material, false)),
+        other => {
+            tracing::warn!(theme = other, "unknown RETRO_THEME");
+            None
+        }
+    }
+}
+
+/// The token set the settings, the desktop's preference and the playing cover call for.
+pub fn resolve(
+    settings: &AppSettings,
+    forced: Option<(UiTheme, bool)>,
+    system_dark: bool,
+    palette: CoverPalette,
+) -> Tokens {
+    let (ui, dark) = forced.unwrap_or((
+        settings.ui_theme,
+        match settings.color_scheme {
+            ColorSchemePref::System => system_dark,
+            ColorSchemePref::Dark => true,
+            ColorSchemePref::Light => false,
+        },
+    ));
+    match ui {
+        UiTheme::Lonetrail => Tokens::lonetrail(palette),
+        UiTheme::Material => Tokens::material(palette, dark),
+    }
+}
+
 /// The iced theme behind the default widget styles. Takes the tokens explicitly because it is built
 /// in `update`, outside the `view` pass that installs them.
-pub fn orbit_theme(accent: Color, tokens: &Tokens) -> Theme {
+pub fn iced_theme(tokens: &Tokens) -> Theme {
     Theme::custom(
-        "Rustygrade Orbit",
+        tokens.pick("Rustygrade Orbit", "Rustygrade Material"),
         theme::Palette {
             background: tokens.background,
             text: tokens.text,
-            primary: accent,
+            primary: tokens.accent,
             success: tokens.positive,
             warning: tokens.active,
             danger: tokens.danger,
@@ -125,14 +69,28 @@ pub fn orbit_theme(accent: Color, tokens: &Tokens) -> Theme {
     )
 }
 
+/// The outline of a surface (card, panel, menu): the theme's stroke, with `radius` corners.
+pub fn surface_border(color: Color, radius: f32) -> Border {
+    Border {
+        color,
+        width: t().stroke,
+        radius: radius.into(),
+    }
+}
+
+/// The outline of a control (button, chip, field): always 1 px.
+pub fn control_border(color: Color, radius: f32) -> Border {
+    Border {
+        color,
+        width: 1.0,
+        radius: radius.into(),
+    }
+}
+
 pub fn modal_style(_theme: &Theme) -> container::Style {
     container::Style {
         background: Some(Background::Color(t().raised)),
-        border: Border {
-            color: t().line,
-            width: 1.0,
-            radius: t().radius.none.into(),
-        },
+        border: surface_border(t().line, t().radius.dialog),
         text_color: Some(t().text),
         shadow: Shadow {
             color: with_alpha(t().shadow, 0.65),
@@ -146,47 +104,50 @@ pub fn modal_style(_theme: &Theme) -> container::Style {
 pub fn ghost_button_style(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     // Like the chips, but with readable text: these are working buttons, not labels
     move |_theme, status| {
+        let t = t();
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
             background: Some(Background::Color(if active {
-                with_alpha(t().active, 0.10)
+                t.active_container
             } else if hovered {
-                with_alpha(t().state_layer, 0.06)
+                with_alpha(t.state_layer, 0.06)
             } else {
                 Color::TRANSPARENT
             })),
             text_color: if active {
-                t().active
+                t.on_active_container
+            } else if t.is_material() {
+                t.accent
             } else if hovered {
-                t().text
+                t.text
             } else {
-                t().text_dim
+                t.text_dim
             },
-            border: Border {
-                color: if active { t().active } else { t().line },
-                width: 1.0,
-                radius: t().radius.none.into(),
-            },
+            border: control_border(
+                if active { t.active_border } else { t.line },
+                t.radius.control,
+            ),
             ..Default::default()
         }
     }
 }
 
 pub fn accent_button_style() -> impl Fn(&Theme, button::Status) -> button::Style {
-    // The main action is an off-white block with dark text, like the original's play button
+    // The main action: Lonetrail's off-white block with dark text, Material's filled button
     move |_theme, status| {
+        let t = t();
         let bg = match status {
-            button::Status::Hovered => t().text_strong,
-            button::Status::Pressed => t().text_pressed,
-            _ => t().text,
+            button::Status::Hovered => t.primary_hover,
+            button::Status::Pressed => t.primary_pressed,
+            _ => t.primary,
         };
         button::Style {
             background: Some(Background::Color(bg)),
-            text_color: t().background,
+            text_color: t.on_primary,
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: t().radius.none.into(),
+                radius: t.radius.control.into(),
             },
             ..Default::default()
         }
@@ -205,8 +166,8 @@ pub fn album_card_style(selected: bool) -> impl Fn(&Theme, button::Status) -> bu
             text_color: t().text,
             border: Border {
                 color: if selected || hovered { t().active } else { t().line_soft },
-                width: 1.0,
-                radius: t().radius.none.into(),
+                width: t().stroke,
+                radius: t().radius.card.into(),
             },
             ..Default::default()
         }
@@ -242,25 +203,27 @@ pub fn nav_item_style(
 /// The small outlined mode chips (ALBUMS / ARTISTS, PLAYLISTS / ALBUMS): gold when on.
 pub fn chip_style(active: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_theme, status| {
+        let t = t();
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
             background: Some(Background::Color(if active {
-                with_alpha(t().active, 0.10)
+                t.active_container
+            } else if hovered && t.is_material() {
+                with_alpha(t.state_layer, 0.08)
             } else {
                 Color::TRANSPARENT
             })),
             text_color: if active {
-                t().active
+                t.on_active_container
             } else if hovered {
-                t().text
+                t.text
             } else {
-                t().text_mute
+                t.text_mute
             },
-            border: Border {
-                color: if active { t().active } else { t().line_soft },
-                width: 1.0,
-                radius: t().radius.none.into(),
-            },
+            border: control_border(
+                if active { t.active_border } else { t.line_soft },
+                t.radius.control,
+            ),
             ..Default::default()
         }
     }
@@ -280,7 +243,7 @@ pub fn bare_button_style() -> impl Fn(&Theme, button::Status) -> button::Style {
             border: Border {
                 color: Color::TRANSPARENT,
                 width: 0.0,
-                radius: t().radius.xs.into(),
+                radius: t().radius.icon.into(),
             },
             ..Default::default()
         }
@@ -322,58 +285,56 @@ pub fn fill_style(color: Color) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-/// Dropdown field: a dark box with a thin outline that turns gold when open.
+/// Dropdown field: a thin outline that takes the active color when open.
 pub fn pick_style(
     _theme: &Theme,
     status: iced::widget::pick_list::Status,
 ) -> iced::widget::pick_list::Style {
     use iced::widget::pick_list::Status;
+    let t = t();
     let open = matches!(status, Status::Opened { .. });
     let hovered = matches!(status, Status::Hovered | Status::Opened { .. });
     iced::widget::pick_list::Style {
-        text_color: t().text,
-        placeholder_color: t().text_mute,
-        handle_color: if hovered { t().active } else { t().text_dim },
-        background: Background::Color(t().background),
-        border: Border {
-            color: if open {
-                t().active
+        text_color: t.text,
+        placeholder_color: t.text_mute,
+        handle_color: if hovered { t.active } else { t.text_dim },
+        background: Background::Color(t.field),
+        border: control_border(
+            if open {
+                t.active
             } else if hovered {
-                t().text_mute
+                t.text_mute
             } else {
-                t().line
+                t.pick(t.line, Color::TRANSPARENT)
             },
-            width: 1.0,
-            radius: t().radius.none.into(),
-        },
+            t.radius.field,
+        ),
     }
 }
 
 pub fn pick_menu_style(_theme: &Theme) -> iced::overlay::menu::Style {
+    let t = t();
     iced::overlay::menu::Style {
-        background: Background::Color(t().surface),
-        border: Border {
-            color: t().line,
-            width: 1.0,
-            radius: t().radius.none.into(),
-        },
-        text_color: t().text_dim,
-        selected_text_color: t().background,
-        selected_background: Background::Color(t().active),
+        background: Background::Color(t.pick(t.surface, t.raised)),
+        border: surface_border(t.line, t.radius.field),
+        text_color: t.pick(t.text_dim, t.text),
+        selected_text_color: t.on_menu_selected,
+        selected_background: Background::Color(t.menu_selected),
         shadow: Shadow {
-            color: with_alpha(t().shadow, 0.6),
+            color: with_alpha(t.shadow, t.pick(0.6, 0.3)),
             offset: Vector::new(0.0, 8.0),
             blur_radius: 20.0,
         },
     }
 }
 
-/// On/off switch: square, teal when on.
+/// On/off switch: square and teal in Lonetrail, a Material track and thumb otherwise.
 pub fn toggler_style(
     _theme: &Theme,
     status: iced::widget::toggler::Status,
 ) -> iced::widget::toggler::Style {
     use iced::widget::toggler::Status;
+    let t = t();
     let on = matches!(
         status,
         Status::Active { is_toggled: true }
@@ -381,15 +342,23 @@ pub fn toggler_style(
             | Status::Disabled { is_toggled: true }
     );
     iced::widget::toggler::Style {
-        background: Background::Color(if on { with_alpha(t().positive, 0.25) } else { t().background }),
-        background_border_width: 1.0,
-        background_border_color: if on { t().positive } else { t().line },
-        foreground: Background::Color(if on { t().positive } else { t().text_mute }),
+        background: Background::Color(if on { t.switch_on } else { t.switch_off }),
+        background_border_width: t.pick(1.0, 2.0),
+        background_border_color: if on {
+            t.switch_on_border
+        } else {
+            t.switch_off_border
+        },
+        foreground: Background::Color(if on {
+            t.switch_on_handle
+        } else {
+            t.switch_off_handle
+        }),
         foreground_border_width: 0.0,
         foreground_border_color: Color::TRANSPARENT,
         text_color: None,
-        border_radius: Some(t().radius.xs.into()),
-        padding_ratio: 0.2,
+        border_radius: Some(t.radius.icon.into()),
+        padding_ratio: t.pick(0.2, 0.24),
     }
 }
 
@@ -400,16 +369,15 @@ pub fn input_style(
 ) -> iced::widget::text_input::Style {
     use iced::widget::text_input::Status;
     iced::widget::text_input::Style {
-        background: Background::Color(t().background),
-        border: Border {
-            color: match status {
+        background: Background::Color(t().field),
+        border: control_border(
+            match status {
                 Status::Focused { .. } => t().active,
                 Status::Hovered => t().text_mute,
-                _ => t().line,
+                _ => t().pick(t().line, Color::TRANSPARENT),
             },
-            width: 1.0,
-            radius: t().radius.none.into(),
-        },
+            t().radius.field,
+        ),
         icon: t().text_dim,
         placeholder: t().text_mute,
         value: t().text,
@@ -417,65 +385,27 @@ pub fn input_style(
     }
 }
 
-/// Inserts U+200A hair spaces between characters for wide HUD labels where Iced lacks native tracking.
-/// Apply only to short static UI headers, never user metadata.
-pub fn tracked(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() * 4);
-    for (i, ch) in s.chars().enumerate() {
-        if i > 0 {
-            out.push('\u{200A}');
-        }
-        out.push(ch);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn tracked_inserts_hair_space_between_characters() {
-        assert_eq!(tracked(""), "");
-        assert_eq!(tracked("A"), "A");
-        assert_eq!(tracked("AB"), "A\u{200A}B");
-        assert_eq!(
-            tracked("SYSTEM"),
-            "S\u{200A}Y\u{200A}S\u{200A}T\u{200A}E\u{200A}M"
-        );
-    }
+    fn resolve_follows_settings_system_preference_and_override() {
+        let pal = CoverPalette::ORBIT_DEFAULT;
+        let mut s = AppSettings::default();
+        // Lonetrail is dark whatever the preference says.
+        s.color_scheme = ColorSchemePref::Light;
+        assert_eq!(resolve(&s, None, false, pal), Tokens::LONETRAIL);
 
-    #[test]
-    fn accent_animator_snaps_without_animation_and_interpolates_with_animation() {
-        let mut anim = AccentAnimator::default();
-        let target = CoverPalette {
-            accent: [40, 200, 160],
-            glow: [20, 120, 100],
-            vivid: true,
-        };
-        anim.set_target(target, false);
-        assert!(!anim.is_animating());
-        assert!(approx_eq_color(
-            anim.current_accent,
-            color_from_rgb8(target.accent)
-        ));
+        s.ui_theme = UiTheme::Material;
+        assert!(!resolve(&s, None, true, pal).dark);
+        s.color_scheme = ColorSchemePref::Dark;
+        assert!(resolve(&s, None, false, pal).dark);
+        s.color_scheme = ColorSchemePref::System;
+        assert!(resolve(&s, None, true, pal).dark);
+        assert!(!resolve(&s, None, false, pal).dark);
 
-        let t0 = Instant::now();
-        anim.set_target(CoverPalette::ORBIT_DEFAULT, true);
-        assert!(anim.is_animating());
-        assert!(anim.tick_at(t0 + Duration::from_millis(200)));
-        assert!(!anim.tick_at(t0 + Duration::from_millis(450)));
-
-        anim.finish();
-        assert!(!anim.is_animating());
-        let def = CoverPalette::ORBIT_DEFAULT;
-        assert!(approx_eq_color(
-            anim.current_accent,
-            color_from_rgb8(def.accent)
-        ));
-        assert!(approx_eq_color(
-            anim.current_glow,
-            color_from_rgb8(def.glow)
-        ));
+        let forced = Some((UiTheme::Lonetrail, true));
+        assert_eq!(resolve(&s, forced, false, pal), Tokens::LONETRAIL);
     }
 }

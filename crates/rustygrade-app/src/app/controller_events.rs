@@ -12,7 +12,6 @@ use rustygrade_linux::RenderTier;
 use super::{AlbumKey, App, Message, PlaylistView, Tab};
 use crate::controller::{ControllerEvent, WindowAction};
 use crate::pages;
-use crate::theme;
 
 impl App {
     pub(super) fn handle_controller_event(&mut self, evt: ControllerEvent) -> Task<Message> {
@@ -131,15 +130,8 @@ impl App {
                     // A palette for a track that was skipped before this event arrived.
                     return Task::none();
                 }
-                let pal = palette.unwrap_or(CoverPalette::ORBIT_DEFAULT);
-                let animate = self.animations_enabled()
-                    && self.window_visible
-                    && self.main_window.is_some()
-                    && !self.main_window_minimized;
-                self.accent_anim.set_target(pal, animate);
-                if !animate {
-                    self.orbit_theme = theme::orbit_theme(self.accent_anim.current_accent, &self.ui_tokens);
-                }
+                self.cover_palette = palette.unwrap_or(CoverPalette::ORBIT_DEFAULT);
+                self.refresh_theme();
             }
             ControllerEvent::LyricsUpdated { track_id, lyrics } => {
                 if track_id.as_ref() == self.current_track.as_ref().map(|t| &t.id) {
@@ -191,6 +183,10 @@ impl App {
                 self.render_tier = tier;
                 return self.sync_animations();
             }
+            ControllerEvent::SystemColorScheme { dark } => {
+                self.system_dark = dark;
+                self.refresh_theme();
+            }
             ControllerEvent::SettingsSaved(s) => {
                 let (mini_x, mini_y) = (self.settings.mini_x, self.settings.mini_y);
                 let discogs_token = if self.discogs_token_dirty {
@@ -213,6 +209,7 @@ impl App {
                 self.render_tier =
                     RenderTier::resolve(self.settings.performance_mode, self.power_profile);
                 self.sync_artwork_providers();
+                self.refresh_theme();
                 return self.sync_animations();
             }
             ControllerEvent::Notice { kind, text } => {

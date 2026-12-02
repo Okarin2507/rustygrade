@@ -269,12 +269,12 @@ fn build_quality_info(
     let spec = fields.join(" · ");
 
     let (status_label, status_color, is_perfect) = match bit_perfect_kind {
-        BitPerfectKind::Perfect => ("BIT-PERFECT", theme::t().positive, true),
-        BitPerfectKind::NotPerfect => ("NOT BIT-PERFECT", theme::t().active, false),
-        BitPerfectKind::Direct => ("DIRECT OUTPUT", theme::t().active, false),
+        BitPerfectKind::Perfect => ("BIT-PERFECT", theme::t().media_positive, true),
+        BitPerfectKind::NotPerfect => ("NOT BIT-PERFECT", theme::t().media_active, false),
+        BitPerfectKind::Direct => ("DIRECT OUTPUT", theme::t().media_active, false),
         BitPerfectKind::Unknown | BitPerfectKind::Inactive => {
             if direct_active {
-                ("DIRECT OUTPUT", theme::t().active, false)
+                ("DIRECT OUTPUT", theme::t().media_active, false)
             } else {
                 ("SHARED OUTPUT", theme::with_alpha(theme::t().on_media, 0.80), false)
             }
@@ -312,7 +312,7 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
 
     let status_inner: Element<'a, Message> = if info.is_perfect {
         row![
-            bit_perfect_mark(theme::t().positive),
+            bit_perfect_mark(theme::t().media_positive),
             text(info.status_label)
                 .size(9)
                 .font(crate::views::bold())
@@ -368,7 +368,7 @@ fn quality_badges<'a>(app: &App) -> Option<Element<'a, Message>> {
     };
 
     let tip_accent = if info.status_label == "SHARED OUTPUT" {
-        theme::t().positive
+        theme::t().media_positive
     } else {
         info.status_color
     };
@@ -395,7 +395,7 @@ fn quality_row<'a>(app: &App) -> Element<'a, Message> {
 }
 
 fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, Message> {
-    let glow = app.accent_anim.current_glow;
+    let glow = theme::t().glow;
     let (title, artist) = app
         .current_track
         .as_ref()
@@ -517,7 +517,7 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
             name,
             mode_sz,
             if on {
-                theme::t().positive
+                theme::t().media_positive
             } else {
                 theme::with_alpha(theme::t().on_media, 0.55)
             },
@@ -677,10 +677,10 @@ fn panel<'a>(
     let right_meta: Element<'a, Message> = if app.fs_lyrics_tab {
         if let Some(doc) = &app.lyrics {
             let (src_label, src_col, src_tip) = match doc.source {
-                "LRC" => ("LRC", theme::t().positive, "Loaded from sidecar .lrc file"),
+                "LRC" => ("LRC", theme::t().media_positive, "Loaded from sidecar .lrc file"),
                 "TAG" => (
                     "METADATA",
-                    theme::t().active,
+                    theme::t().media_active,
                     "Loaded from embedded audio metadata",
                 ),
                 other => (

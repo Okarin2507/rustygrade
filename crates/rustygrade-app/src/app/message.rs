@@ -3,7 +3,9 @@ use std::time::Instant;
 
 use iced::keyboard::{Key, Modifiers};
 use iced::{Point, window};
-use rustygrade_core::{SmartPlaylistData, Track, ZipArchiveSummary};
+use rustygrade_core::{
+    ColorSchemePref, SmartPlaylistData, Track, UiTheme, ZipArchiveSummary,
+};
 
 use super::types::{
     AlbumKey, BridgeOption, DisplayOption, GpuOption, LibraryMode, PerfOption, PlaylistView,
@@ -286,6 +288,8 @@ pub enum Message {
     SetGpuPreference(GpuOption),
     SetDisplayBackend(DisplayOption),
     SetPerformanceMode(PerfOption),
+    SetUiTheme(UiTheme),
+    SetColorScheme(ColorSchemePref),
     ToggleAnimations(bool),
     SetDirectBridge(BridgeOption),
     ToggleTray(bool),

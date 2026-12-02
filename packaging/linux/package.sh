@@ -28,6 +28,7 @@ install -m 755 "$HERE/install.sh" "$STAGE/install.sh"
 install -m 644 "$HERE/rustygrade.desktop" "$STAGE/rustygrade.desktop"
 install -m 644 "$HERE/rustygrade.png" "$STAGE/rustygrade.png"
 install -m 644 "$ROOT/LICENSE.md" "$STAGE/LICENSE.md"
+install -m 644 "$ROOT/assets/fonts/Roboto-OFL.txt" "$STAGE/Roboto-OFL.txt"
 
 tar -C "$DIST" -czf "$DIST/$NAME.tar.gz" "$NAME"
 rm -rf "$STAGE"

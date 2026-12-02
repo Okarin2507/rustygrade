@@ -520,9 +520,9 @@ impl App {
                     }
                 }
                 self.last_frame_at = anim_phase.then_some(now);
-                if self.accent_anim.is_animating() {
-                    let _ = self.accent_anim.tick_at(now);
-                    self.orbit_theme = theme::orbit_theme(self.accent_anim.current_accent, &self.ui_tokens);
+                if self.theme_anim.is_animating() {
+                    let _ = self.theme_anim.tick_at(now);
+                    self.iced_theme = theme::iced_theme(&self.theme_anim.current);
                 }
                 self.motion_tick(now)
             }

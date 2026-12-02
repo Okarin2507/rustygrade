@@ -18,6 +18,7 @@ pub mod stats;
 pub mod tag_writer;
 #[cfg(test)]
 pub(crate) mod test_util;
+pub mod ui_scheme;
 pub mod watcher;
 pub(crate) mod zip_archive;
 
@@ -63,12 +64,13 @@ pub use playlist_io::{
 pub use scanner::{PrunePolicy, ScanOptions, ScanPhase, ScanProgress, ScanResult, Scanner};
 pub use session::{SessionState, SessionStore};
 pub use settings::{
-    AppSettings, DirectVolumeBridge, DisplayBackend, GpuPreference, LIBRARY_SORT_KEYS,
-    PerformanceMode, canonical_library_sort,
+    AppSettings, ColorSchemePref, DirectVolumeBridge, DisplayBackend, GpuPreference,
+    LIBRARY_SORT_KEYS, PerformanceMode, UiTheme, canonical_library_sort,
 };
 pub use smart::{SmartField, SmartPlaylists};
 pub use stats::{PlayStat, PlayStats};
 pub use tag_writer::{TagEdit, TagWriter};
+pub use ui_scheme::{MaterialScheme, material_scheme, scheme_seed};
 pub use watcher::{FolderWatcher, nearest_watched_ancestor};
 pub use zip_archive::ZipError;
 
