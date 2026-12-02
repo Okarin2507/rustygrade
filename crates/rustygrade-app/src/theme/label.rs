@@ -8,7 +8,7 @@ use super::t;
 /// Words that keep their spelling in a sentence-case label.
 const FIXED: &[&str] = &[
     "ALSA", "API", "APIs", "BPM", "CD", "CPU", "DAC", "dB", "DSD", "EQ", "FLAC", "FPS", "GPU",
-    "Hz", "ID", "iGPU", "dGPU", "iTunes", "JSON", "kHz", "KuGou", "LRC", "LRCLIB", "LUFS", "M3U",
+    "Hz", "ID", "iGPU", "dGPU", "iTunes", "JSON", "kbps", "kHz", "KuGou", "LRC", "LRCLIB", "LUFS", "M3U",
     "M3U8", "MP3", "MPRIS", "MusicBrainz", "NetEase", "OST", "PCM", "PEQ", "PipeWire", "Q",
     "ReplayGain", "RPC", "StatusNotifier", "URL", "VSync", "Wayland", "X11", "ZIP", "Deezer",
     "Discogs", "Discord", "Rustygrade", "Lonetrail", "Material",
@@ -27,6 +27,13 @@ pub fn hud<'a>(s: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
     // `PLAYBACK_FAILED // file not found`: only the label part is ours to reword.
     match s.split_once(" // ") {
         Some((label, rest)) if is_hud(label) => Cow::Owned(format!("{} · {rest}", sentence(label))),
+        // Composed status lines: parts that are already worded stay, the rest is ours.
+        _ if s.contains(" · ") => Cow::Owned(
+            s.split(" · ")
+                .map(|part| if is_hud(part) { sentence(part) } else { part.to_owned() })
+                .collect::<Vec<_>>()
+                .join(" · "),
+        ),
         _ => s,
     }
 }
@@ -138,6 +145,12 @@ mod tests {
         assert!(is_hud("ADD MUSIC"));
         assert!(!is_hud("Add music"));
         assert!(!is_hud("12:30"));
+        crate::theme::install(crate::theme::Tokens::material(Default::default(), true));
+        assert_eq!(hud("NOT BIT-PERFECT · 96 kHz"), "Not bit-perfect · 96 kHz");
+        assert_eq!(hud("iGPU · WAYLAND"), "iGPU · Wayland");
+        assert_eq!(hud("PLAYBACK_FAILED // file not found"), "Playback failed · file not found");
+        assert_eq!(caps("Ado"), "Ado");
+        crate::theme::install(crate::theme::Tokens::LONETRAIL);
         // Lonetrail leaves labels alone.
         assert_eq!(hud("ADD_MUSIC"), "ADD_MUSIC");
     }

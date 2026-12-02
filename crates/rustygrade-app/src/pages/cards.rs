@@ -352,7 +352,8 @@ pub fn artist_caption(ar: &rustygrade_core::ArtistSummary) -> String {
     let n = ar.album_indices.len();
     if n == 1 {
         format!(
-            "1 ALBUM · {}",
+            "{} · {}",
+            crate::views::fmt_albums(1),
             crate::views::fmt_tracks(ar.track_count)
         )
     } else {

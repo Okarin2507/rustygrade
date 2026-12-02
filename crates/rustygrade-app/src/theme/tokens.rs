@@ -385,7 +385,7 @@ impl Tokens {
             positive: primary,
             warm: c(s.tertiary),
             caution: c(s.tertiary),
-            starlight: c(s.inverse_primary),
+            starlight: c(s.secondary),
             danger: c(s.error),
 
             state_layer: on_surface,
@@ -538,7 +538,7 @@ mod tests {
                         let c = contrast(fg, bg);
                         assert!(c >= 4.0, "{accent:?} dark={dark}: {c:.2}");
                     }
-                    for fg in [t.accent, t.active, t.positive, t.warm, t.danger] {
+                    for fg in [t.accent, t.active, t.positive, t.warm, t.danger, t.starlight] {
                         let c = contrast(fg, bg);
                         assert!(c >= 3.0, "{accent:?} dark={dark}: role {c:.2}");
                     }

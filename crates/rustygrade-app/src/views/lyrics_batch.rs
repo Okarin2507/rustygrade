@@ -307,11 +307,12 @@ pub(super) fn lyrics_batch_modal<'a>(
             } else if state.current_track.is_empty() {
                 theme::hud(format!("FETCHING {done} / {total}")).into_owned()
             } else {
-                theme::hud(format!(
-                    "FETCHING {done} / {total} // {}",
+                format!(
+                    "{}{}{}",
+                    theme::hud(format!("FETCHING {done} / {total}")),
+                    theme::t().pick(" // ", " · "),
                     pages::fit(&state.current_track, 360.0, 10.0)
-                ))
-                .into_owned()
+                )
             }
         } else if state.cancelled {
             theme::hud(format!("CANCELLED // {done} OF {total} PROCESSED")).into_owned()

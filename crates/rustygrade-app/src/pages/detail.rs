@@ -342,7 +342,9 @@ pub fn detail_page<'a>(
     .style(|_t, status| button::Style {
         background: Some(Background::Color(match status {
             button::Status::Hovered => theme::t().primary_hover,
-            button::Status::Pressed => theme::t().primary_pressed,
+            button::Status::Pressed => {
+                theme::t().pick(theme::t().primary, theme::t().primary_pressed)
+            }
             _ => theme::t().primary,
         })),
         text_color: theme::t().on_primary,

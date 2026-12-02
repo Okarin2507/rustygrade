@@ -313,7 +313,7 @@ fn build_quality_info(
     if fields.is_empty() && audio_path.output.is_none() {
         return None;
     }
-    let spec = fields.join(" · ");
+    let spec = theme::hud(fields.join(" · ")).into_owned();
 
     let (status_label, status_color, is_perfect) = match bit_perfect_kind {
         BitPerfectKind::Perfect => ("BIT-PERFECT", theme::t().media_positive, true),

@@ -126,6 +126,7 @@ impl App {
                 if self.main_window == Some(id) && !self.main_window_focused {
                     self.main_window_minimized = minimized;
                     if minimized {
+                        self.settle_theme();
                         self.last_frame_at = None;
                     }
                 }
@@ -289,6 +290,8 @@ impl App {
             let after = PRESENT_SEQ.load(Ordering::SeqCst);
             if !self.watchdog.confirm_suspend(after, expected_seq) {
                 WAKE_ON_PRESENT.store(false, Ordering::SeqCst);
+            } else {
+                self.settle_theme();
             }
         }
     }
@@ -308,6 +311,7 @@ impl App {
     /// Closes the main window to the tray (playback goes on).
     pub(super) fn hide_main_window(&mut self) -> Task<Message> {
         self.window_visible = false;
+        self.settle_theme();
         self.clear_transient_window_flags();
         self.last_frame_at = None;
         match self.main_window.take() {

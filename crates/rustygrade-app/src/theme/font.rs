@@ -2,7 +2,7 @@
 //! generic sans-serif family instead of naming a font on every text widget.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use iced::Font;
 use iced::advanced::graphics::text::{cosmic_text::fontdb, font_system};
@@ -19,6 +19,7 @@ const ROBOTO: [&[u8]; 3] = [
 thread_local! {
     /// The system's own sans-serif family, saved when Material first replaces it.
     static SYSTEM_FAMILY: RefCell<Option<String>> = const { RefCell::new(None) };
+    static APPLIED: Cell<Decor> = const { Cell::new(Decor::Lonetrail) };
 }
 
 /// Emphasised text: Material's medium weight, or bold.
@@ -32,11 +33,10 @@ pub fn bold() -> Font {
 /// Points the sans-serif family at the theme's typeface (Roboto for Material, the system's for
 /// Lonetrail) and has every laid-out text shaped again.
 pub fn sync_family(decor: Decor) {
+    if APPLIED.replace(decor) == decor {
+        return;
+    }
     SYSTEM_FAMILY.with_borrow_mut(|saved| {
-        // Nothing to undo while Material was never shown.
-        if decor == Decor::Lonetrail && saved.is_none() {
-            return;
-        }
         let Ok(mut fonts) = font_system().write() else {
             return;
         };
@@ -54,9 +54,9 @@ pub fn sync_family(decor: Decor) {
             Decor::Lonetrail => saved.clone().unwrap_or_default(),
         };
         db.set_sans_serif_family(family);
-        // Loading anything (even nothing) bumps the font system's version, which is how paragraphs
-        // learn that they have to be shaped again.
-        fonts.load_font(Cow::Owned(Vec::new()));
+        // Loading a font bumps the font system's version, which is how paragraphs learn that they have
+        // to be shaped again. A face that is already there changes nothing else.
+        fonts.load_font(Cow::Owned(ROBOTO[0].to_vec()));
     });
 }
 
@@ -85,6 +85,10 @@ mod tests {
         assert_eq!(name, "Roboto");
         assert!(faces >= 3);
         assert_ne!(v1, v0);
+
+        // A cover change re-applies the same theme: no font work.
+        sync_family(Decor::Material);
+        assert_eq!(family().2, v1);
 
         sync_family(Decor::Lonetrail);
         assert_eq!(family().0, system);

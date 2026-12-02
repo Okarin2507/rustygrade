@@ -175,7 +175,13 @@ fn diagnostics_row(app: &App) -> Element<'_, Message> {
 
     row![
         telemetry_tile("RENDER", render_val, theme::t().text, theme::t().positive, render_tip),
-        telemetry_tile("POWER", power_val, power_color, power_color, power_tip),
+        telemetry_tile(
+            "POWER",
+            power_val,
+            power_color,
+            theme::t().pick(theme::t().active, power_color),
+            power_tip,
+        ),
         telemetry_tile("AUDIO", audio_val, audio_color, audio_accent, audio_tip),
     ]
     .spacing(10)

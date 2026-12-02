@@ -697,9 +697,19 @@ impl App {
         let animate = self.animations_enabled()
             && self.window_visible
             && self.main_window.is_some()
-            && !self.main_window_minimized;
+            && !self.main_window_minimized
+            && !self.watchdog.is_suspended();
         self.theme_anim.set_target(target, animate);
         self.iced_theme = theme::iced_theme(&self.theme_anim.current);
+    }
+
+    /// Ends a running fade at once: nothing ticks it while the main window is not drawn, and the mini
+    /// player would keep a half-blended palette.
+    pub(super) fn settle_theme(&mut self) {
+        if self.theme_anim.is_animating() {
+            self.theme_anim.finish();
+            self.iced_theme = theme::iced_theme(&self.theme_anim.current);
+        }
     }
 
     pub fn animations_enabled(&self) -> bool {
@@ -757,10 +767,7 @@ impl App {
         self.fs_blur_at = None;
         self.fs_blur_prev = None;
         self.mini_marquee_phase = 0.0;
-        if self.theme_anim.is_animating() {
-            self.theme_anim.finish();
-            self.iced_theme = theme::iced_theme(&self.theme_anim.current);
-        }
+        self.settle_theme();
         self.toasts.finish_exiting();
         self.fs_lyric_prev = None;
         self.fs_lyric_step_at = None;

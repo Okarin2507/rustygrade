@@ -154,7 +154,11 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
     let preview = if draft.match_count == 1 {
         theme::hud("1 TRACK MATCHES").into_owned()
     } else {
-        theme::hud(format!("{} MATCH", crate::views::fmt_tracks(draft.match_count))).into_owned()
+        format!(
+            "{} {}",
+            crate::views::fmt_tracks(draft.match_count),
+            theme::t().pick("MATCH", "match")
+        )
     };
 
     let mut name_input = text_input(&theme::hud("ENTER_DESIGNATION..."), &draft.name)

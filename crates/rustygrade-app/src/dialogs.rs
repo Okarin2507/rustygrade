@@ -293,7 +293,7 @@ pub fn deleting_overlay(turn: f32) -> Element<'static, Message> {
             let r = bounds.width / 2.0 - 2.0;
             frame.stroke(
                 &Path::circle(center, r),
-                Stroke::default().with_color(theme::t().line).with_width(2.0),
+                Stroke::default().with_color(theme::t().pick(theme::t().line, theme::t().media_line)).with_width(2.0),
             );
             let start = self.0 * std::f32::consts::TAU;
             let arc = Path::new(|p| {
@@ -306,14 +306,14 @@ pub fn deleting_overlay(turn: f32) -> Element<'static, Message> {
             });
             frame.stroke(
                 &arc,
-                Stroke::default().with_color(theme::t().active).with_width(2.0),
+                Stroke::default().with_color(theme::t().media_active).with_width(2.0),
             );
             vec![frame.into_geometry()]
         }
     }
     let content = column![
         Canvas::new(GoldRing(turn)).width(48).height(48),
-        text(theme::hud("DELETING_DATA...")).size(12).color(theme::t().active),
+        text(theme::hud("DELETING_DATA...")).size(12).color(theme::t().media_active),
     ]
     .spacing(16)
     .align_x(Alignment::Center);

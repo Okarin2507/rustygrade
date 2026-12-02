@@ -170,6 +170,10 @@ fn notice_text(s: &str) -> std::borrow::Cow<'_, str> {
     if !theme::t().is_material() {
         return s.into();
     }
+    // The one notice whose label part holds a name (a playlist's): `IMPORTED <name> // …`.
+    if let Some(rest) = s.strip_prefix("IMPORTED ") {
+        return format!("Imported {rest}").into();
+    }
     match s.split_once(" // ") {
         Some((label, rest)) => format!("{} · {rest}", theme::hud(label)).into(),
         None => s.into(),
