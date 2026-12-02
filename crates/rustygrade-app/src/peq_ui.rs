@@ -223,7 +223,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
 
     let preamp_controls: Element<'a, Message> = if profile.auto_preamp {
         row![
-            text("PREAMP").size(9).font(bold()).color(theme::t().text_dim),
+            text(theme::hud("PREAMP")).size(9).font(bold()).color(theme::t().text_dim),
             orbit_tooltip(
                 preamp_auto_btn,
                 "AUTO HEADROOM COMPUTED FROM CURVE PEAK TO PREVENT CLIPPING (SQUIG.LINK STYLE)".to_owned(),
@@ -244,11 +244,11 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
         .into()
     } else {
         row![
-            text("PREAMP").size(9).font(bold()).color(theme::t().text_dim),
+            text(theme::hud("PREAMP")).size(9).font(bold()).color(theme::t().text_dim),
             preamp_auto_btn,
             small_step_btn("-", locked, (!locked).then_some(Message::PeqPreampStep(-0.5))),
             container(
-                text_input("0.0", &app.peq_ui.preamp_buf)
+                text_input(&theme::hud("0.0"), &app.peq_ui.preamp_buf)
                     .size(10)
                     .padding([3, 6])
                     .style(peq_input_style)
@@ -284,19 +284,19 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
         container(text("#").size(8).font(bold()).color(theme::t().text_mute))
             .width(24)
             .align_x(Alignment::Center),
-        container(text("ON").size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("ON")).size(8).font(bold()).color(theme::t().text_mute))
             .width(34)
             .align_x(Alignment::Center),
-        container(text("TYPE").size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("TYPE")).size(8).font(bold()).color(theme::t().text_mute))
             .width(52)
             .align_x(Alignment::Center),
-        container(text("FREQ (HZ)").size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("FREQ (HZ)")).size(8).font(bold()).color(theme::t().text_mute))
             .width(Length::FillPortion(3)),
-        container(text("GAIN (DB)").size(8).font(bold()).color(theme::t().text_mute))
+        container(text(theme::hud("GAIN (DB)")).size(8).font(bold()).color(theme::t().text_mute))
             .width(Length::FillPortion(3)),
         container(text("Q").size(8).font(bold()).color(theme::t().text_mute))
             .width(Length::FillPortion(2)),
-        button(text("+ ADD").size(8).font(bold()))
+        button(text(theme::hud("+ ADD")).size(8).font(bold()))
             .padding([3, 8])
             .style(chip_style(false, !can_add))
             .on_press_maybe(can_add.then_some(Message::PeqAddBand)),
@@ -334,7 +334,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
     if profile.bands.is_empty() {
         band_rows = band_rows.push(
             container(
-                text("NO FILTER BANDS — CLICK + ADD OR IMPORT A SQUIG.LINK / APO FILE")
+                text(theme::hud("NO FILTER BANDS — CLICK + ADD OR IMPORT A SQUIG.LINK / APO FILE"))
                     .size(9)
                     .color(theme::t().text_mute),
             )
@@ -381,7 +381,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
             .on_press_maybe((!locked).then_some(Message::PeqCycleBandType(i)));
 
             let freq_in = container(
-                text_input("1000", freq_val)
+                text_input(&theme::hud("1000"), freq_val)
                     .size(10)
                     .padding([3, 6])
                     .style(peq_input_style)
@@ -392,7 +392,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
 
             let gain_el: Element<'a, Message> = if band.filter_type.uses_gain() {
                 container(
-                    text_input("0.0", gain_val)
+                    text_input(&theme::hud("0.0"), gain_val)
                         .size(10)
                         .padding([3, 6])
                         .style(peq_input_style)
@@ -411,7 +411,7 @@ pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
             };
 
             let q_in = container(
-                text_input("1.41", q_val)
+                text_input(&theme::hud("1.41"), q_val)
                     .size(10)
                     .padding([3, 6])
                     .style(peq_input_style)

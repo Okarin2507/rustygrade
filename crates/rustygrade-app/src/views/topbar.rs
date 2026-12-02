@@ -19,6 +19,10 @@ fn terminal_badge<'a>(app: &'a App) -> Element<'a, Message> {
         && !app.watchdog.is_suspended()
         && app.active_tab != Tab::NowPlaying;
 
+    if theme::t().is_material() {
+        return material_brand(dot_active);
+    }
+
     let logo_badge = container(icons::icon("terminal", 12.0, theme::t().warm))
         .padding(4)
         .style(|_t| container::Style {
@@ -34,12 +38,12 @@ fn terminal_badge<'a>(app: &'a App) -> Element<'a, Message> {
         row![
             logo_badge,
             column![
-                text("[PROJECT_LT] RL09")
+                text(theme::hud("[PROJECT_LT] RL09"))
                     .size(11)
                     .font(bold())
                     .color(theme::t().text_strong)
                     .wrapping(Wrapping::None),
-                text("TERMINAL")
+                text(theme::hud("TERMINAL"))
                     .size(8)
                     .color(theme::t().positive)
                     .wrapping(Wrapping::None),
@@ -104,7 +108,61 @@ fn terminal_badge<'a>(app: &'a App) -> Element<'a, Message> {
     )
 }
 
+/// Material's app title: the play mark and the app name. Opens the same manual as the badge.
+fn material_brand<'a>(playing: bool) -> Element<'a, Message> {
+    orbit_tooltip(
+        button(
+            row![
+                icons::icon("music", 20.0, theme::t().accent),
+                text("Rustygrade").size(16).font(bold()).color(theme::t().text_strong),
+                motion::pulse_dot(
+                    if playing { theme::t().accent } else { Color::TRANSPARENT },
+                    6.0,
+                    playing,
+                ),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .padding([8, 12])
+        .style(theme::bare_button_style())
+        .on_press(Message::ToggleShortcutsModal),
+        "Keyboard shortcuts (?)".to_owned(),
+        theme::t().accent,
+        tooltip::Position::Bottom,
+    )
+}
+
 fn nav_tab<'a>(label: &'static str, active: bool, msg: Message) -> Element<'a, Message> {
+    if theme::t().is_material() {
+        return button(text(theme::hud(label)).size(13).font(bold()))
+            .padding([8, 16])
+            .style(move |_t, status| {
+                let t = theme::t();
+                let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
+                button::Style {
+                    background: Some(Background::Color(if active {
+                        t.active_container
+                    } else if hot {
+                        theme::with_alpha(t.state_layer, 0.08)
+                    } else {
+                        Color::TRANSPARENT
+                    })),
+                    text_color: if active {
+                        t.on_active_container
+                    } else {
+                        t.text_dim
+                    },
+                    border: Border {
+                        radius: t.radius.control.into(),
+                        ..Border::default()
+                    },
+                    ..Default::default()
+                }
+            })
+            .on_press(msg)
+            .into();
+    }
     let body = container(
         row![
             container(space::horizontal())
@@ -188,7 +246,7 @@ pub(super) fn view_topbar(app: &App) -> Element<'_, Message> {
                 theme::t().text_dim
             },
         ),
-        text_input("SEARCH...", &app.search_query)
+        text_input(&theme::hud("SEARCH..."), &app.search_query)
             .id(app.search_input_id.clone())
             .on_input(Message::SearchChanged)
             .size(13)
@@ -221,16 +279,15 @@ pub(super) fn view_topbar(app: &App) -> Element<'_, Message> {
         .height(Length::Fixed(34.0))
         .align_y(Alignment::Center)
         .style(move |_t| container::Style {
-            background: Some(Background::Color(theme::t().background)),
-            border: Border {
-                color: if search_active {
+            background: Some(Background::Color(theme::t().field)),
+            border: theme::control_border(
+                if search_active {
                     theme::t().positive
                 } else {
-                    theme::t().line
+                    theme::t().pick(theme::t().line, Color::TRANSPARENT)
                 },
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+                theme::t().radius.control,
+            ),
             ..Default::default()
         });
 
@@ -245,7 +302,7 @@ pub(super) fn view_topbar(app: &App) -> Element<'_, Message> {
                     theme::t().text_dim
                 },
             ),
-            text("ADD MUSIC").size(12).font(bold()),
+            text(theme::hud("ADD MUSIC")).size(12).font(bold()),
         ]
         .spacing(7)
         .align_y(Alignment::Center),
@@ -261,12 +318,12 @@ pub(super) fn view_topbar(app: &App) -> Element<'_, Message> {
                 "settings",
                 15.0,
                 if settings_on {
-                    theme::t().active
+                    theme::t().on_active_container
                 } else {
                     theme::t().text_dim
                 },
             ),
-            text("SETTINGS").size(12).font(bold()),
+            text(theme::hud("SETTINGS")).size(12).font(bold()),
         ]
         .spacing(7)
         .align_y(Alignment::Center),
@@ -276,30 +333,29 @@ pub(super) fn view_topbar(app: &App) -> Element<'_, Message> {
         let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
             background: Some(Background::Color(if settings_on {
-                theme::with_alpha(theme::t().active, 0.10)
+                theme::t().active_container
             } else if hot {
                 theme::t().raised
             } else {
                 Color::TRANSPARENT
             })),
             text_color: if settings_on {
-                theme::t().active
+                theme::t().on_active_container
             } else if hot {
                 theme::t().text
             } else {
                 theme::t().text_dim
             },
-            border: Border {
-                color: if settings_on {
-                    theme::t().active
+            border: theme::control_border(
+                if settings_on {
+                    theme::t().active_border
                 } else if hot {
                     theme::t().line_strong
                 } else {
                     theme::t().line
                 },
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+                theme::t().radius.control,
+            ),
             ..Default::default()
         }
     })
@@ -332,12 +388,8 @@ pub(super) fn view_topbar(app: &App) -> Element<'_, Message> {
     .width(Length::Fill)
     .height(52)
     .style(|_t| container::Style {
-        background: Some(Background::Color(theme::t().surface)),
-        border: Border {
-            color: theme::t().line,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        background: Some(Background::Color(theme::t().pick(theme::t().surface, theme::t().background))),
+        border: theme::surface_border(theme::t().line, 0.0),
         ..Default::default()
     })
     .into()

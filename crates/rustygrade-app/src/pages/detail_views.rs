@@ -248,14 +248,14 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                     },
                 ),
                 space::horizontal().width(8),
-                text_input("RENAME...", &app.rename_playlist_buf)
+                text_input(&theme::hud("RENAME..."), &app.rename_playlist_buf)
                     .style(theme::input_style)
                     .on_input(Message::RenamePlaylistInput)
                     .on_submit(Message::RenamePlaylistSubmit(id))
                     .size(12)
                     .padding([6, 8])
                     .width(160),
-                button(text("RENAME").size(10))
+                button(text(theme::hud("RENAME")).size(10))
                     .padding([7, 10])
                     .style(theme::ghost_button_style(false))
                     .on_press(Message::RenamePlaylistSubmit(id)),

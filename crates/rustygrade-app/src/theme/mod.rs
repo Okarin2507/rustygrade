@@ -277,6 +277,34 @@ pub fn invisible_slider_style(
     }
 }
 
+/// Scrollbars: iced's own in Lonetrail, a thin floating pill in Material.
+pub fn scroll_style(
+    theme: &Theme,
+    status: iced::widget::scrollable::Status,
+) -> iced::widget::scrollable::Style {
+    use iced::widget::scrollable::{Status, default};
+    let t = t();
+    let mut style = default(theme, status);
+    if !t.is_material() {
+        return style;
+    }
+    let hot = matches!(
+        status,
+        Status::Hovered {
+            is_vertical_scrollbar_hovered: true,
+            ..
+        } | Status::Dragged { .. }
+    );
+    for rail in [&mut style.vertical_rail, &mut style.horizontal_rail] {
+        rail.background = None;
+        rail.border = Border::default();
+        rail.scroller.background =
+            Background::Color(with_alpha(t.line_strong, if hot { 0.9 } else { 0.5 }));
+        rail.scroller.border.radius = 999.0.into();
+    }
+    style
+}
+
 /// A flat rectangle of one color (stripes, meter segments, dividers).
 pub fn fill_style(color: Color) -> impl Fn(&Theme) -> container::Style {
     move |_theme| container::Style {

@@ -201,7 +201,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
     let mut folders_col = column![].spacing(6);
     if app.settings.library_folders.is_empty() {
         folders_col = folders_col.push(
-            text("NO_FOLDERS_CONFIGURED")
+            text(theme::hud("NO_FOLDERS_CONFIGURED"))
                 .size(11)
                 .color(theme::t().text_mute),
         );
@@ -214,7 +214,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                             .size(12)
                             .color(theme::t().text_dim)
                             .width(Length::Fill),
-                        button(text("REMOVE").size(10).font(bold()))
+                        button(text(theme::hud("REMOVE")).size(10).font(bold()))
                             .padding([4, 10])
                             .style(theme::ghost_button_style(false))
                             .on_press(Message::RemoveLibraryFolder(f.clone())),
@@ -583,7 +583,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
             "Personal Access Token from Discogs Settings > Developers. Stored in native-settings.json and sent only to api.discogs.com.",
             theme::t().positive,
             row![
-                text_input("PERSONAL ACCESS TOKEN...", &app.settings.discogs_token)
+                text_input(&theme::hud("PERSONAL ACCESS TOKEN..."), &app.settings.discogs_token)
                     .secure(!app.discogs_token_visible)
                     .size(12)
                     .padding([6, 10])
@@ -646,19 +646,19 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
         theme::t().active,
         column![
             row![
-                button(text("+ ADD FOLDERS").size(11).font(bold()))
+                button(text(theme::hud("+ ADD FOLDERS")).size(11).font(bold()))
                     .padding([7, 14])
                     .style(theme::accent_button_style())
                     .on_press(Message::PickFolders),
-                button(text("+ ADD FILES").size(11).font(bold()))
+                button(text(theme::hud("+ ADD FILES")).size(11).font(bold()))
                     .padding([7, 14])
                     .style(theme::ghost_button_style(false))
                     .on_press(Message::PickFiles),
-                button(text("RESCAN ALL").size(11).font(bold()))
+                button(text(theme::hud("RESCAN ALL")).size(11).font(bold()))
                     .padding([7, 14])
                     .style(theme::ghost_button_style(false))
                     .on_press(Message::RescanLibrary),
-                button(text("RESYNC COVERS").size(11).font(bold()))
+                button(text(theme::hud("RESYNC COVERS")).size(11).font(bold()))
                     .padding([7, 14])
                     .style(theme::ghost_button_style(false))
                     .on_press(Message::ResyncCovers),
@@ -742,7 +742,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
             row![
                 orbit_tooltip(
                     button(
-                        container(text("EXPORT COLLECTIONS (.ZIP)").size(11).font(bold()))
+                        container(text(theme::hud("EXPORT COLLECTIONS (.ZIP)")).size(11).font(bold()))
                             .width(Length::Fill)
                             .align_x(Alignment::Center),
                     )
@@ -757,7 +757,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                 ),
                 orbit_tooltip(
                     button(
-                        container(text("IMPORT PLAYLIST / BACKUP").size(11).font(bold()))
+                        container(text(theme::hud("IMPORT PLAYLIST / BACKUP")).size(11).font(bold()))
                             .width(Length::Fill)
                             .align_x(Alignment::Center),
                     )

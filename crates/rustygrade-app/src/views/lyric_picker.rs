@@ -15,7 +15,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
     let searching = p.is_searching();
 
     let input = |value: &str, on: fn(String) -> Message| {
-        let t = text_input("", value)
+        let t = text_input(&theme::hud(""), value)
             .size(12)
             .padding([8, 10])
             .style(theme::input_style)
@@ -27,7 +27,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
         }
     };
 
-    let search_btn = button(text("SEARCH").size(10).font(bold()).color(theme::t().text))
+    let search_btn = button(text(theme::hud("SEARCH")).size(10).font(bold()).color(theme::t().text))
         .padding(Padding {
             top: 9.5,
             right: 14.0,
@@ -272,7 +272,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
     let can_apply = !busy && selected_cand.and_then(|c| c.best_text()).is_some();
 
     let left_status: Element<'_, Message> = if busy {
-        text("WRITING_.LRC...")
+        text(theme::hud("WRITING_.LRC..."))
             .size(10)
             .font(bold())
             .color(theme::t().positive)
@@ -290,13 +290,13 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
         space::horizontal().into()
     };
 
-    let cancel_btn = button(text("CANCEL").size(12).color(theme::t().text_dim))
+    let cancel_btn = button(text(theme::hud("CANCEL")).size(12).color(theme::t().text_dim))
         .padding([8, 12])
         .style(theme::bare_button_style())
         .on_press_maybe((!busy).then_some(Message::LyricPickerClose));
 
     let save_lrc_btn = orbit_tooltip(
-        button(text("SAVE .LRC").size(11).font(bold()))
+        button(text(theme::hud("SAVE .LRC")).size(11).font(bold()))
             .padding([8, 14])
             .style(theme::ghost_button_style(false))
             .on_press_maybe(can_apply.then_some(Message::LyricPickerSaveLrc)),
@@ -306,7 +306,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
     );
 
     let embed_btn = orbit_tooltip(
-        button(text("EMBED ON SAVE").size(11).font(bold()))
+        button(text(theme::hud("EMBED ON SAVE")).size(11).font(bold()))
             .padding([8, 16])
             .style(theme::accent_button_style())
             .on_press_maybe(can_apply.then_some(Message::LyricPickerStageEmbed)),

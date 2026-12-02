@@ -8,6 +8,7 @@ mod devshot;
 mod dialogs;
 mod fullscreen;
 mod icon_paths;
+mod icon_paths_material;
 mod icons;
 mod library_view;
 mod lyrics_fetch;

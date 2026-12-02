@@ -127,12 +127,35 @@ impl canvas::Program<Message> for SeekStrip {
         };
         let th = self.spec.track_h;
         let ty = (bounds.height - th) * 0.5;
+        let fw = (bounds.width * frac).max(0.0);
+        if crate::theme::t().is_material() {
+            let bar = |w: f32| {
+                canvas::Path::rounded_rectangle(
+                    Point::new(0.0, ty),
+                    Size::new(w, th),
+                    (th * 0.5).into(),
+                )
+            };
+            frame.fill(&bar(bounds.width), self.spec.track);
+            if fw > 0.5 {
+                frame.fill(&bar(fw.max(th)), self.spec.fill);
+            }
+            if let Some(kc) = self.spec.knob {
+                let r = if state.hovered || state.dragging { 6.0 } else { 4.0 };
+                let r = (bounds.height * 0.5).min(r);
+                let x = fw.clamp(r, (bounds.width - r).max(r));
+                frame.fill(
+                    &canvas::Path::circle(Point::new(x, bounds.height * 0.5), r),
+                    kc,
+                );
+            }
+            return vec![frame.into_geometry()];
+        }
         frame.fill_rectangle(
             Point::new(0.0, ty),
             Size::new(bounds.width, th),
             self.spec.track,
         );
-        let fw = (bounds.width * frac).max(0.0);
         if fw > 0.5 {
             frame.fill_rectangle(Point::new(0.0, ty), Size::new(fw, th), self.spec.fill);
         }
@@ -163,14 +186,14 @@ pub(super) struct VolumeMeterCanvas {
 
 pub(super) struct VolumeMeterState {
     cache: canvas::Cache,
-    last: Cell<(usize, bool, Option<crate::theme::Tokens>)>,
+    last: Cell<(u32, bool, Option<crate::theme::Tokens>)>,
 }
 
 impl Default for VolumeMeterState {
     fn default() -> Self {
         Self {
             cache: canvas::Cache::new(),
-            last: Cell::new((usize::MAX, false, None)),
+            last: Cell::new((u32::MAX, false, None)),
         }
     }
 }
@@ -188,12 +211,34 @@ impl<M> canvas::Program<M> for VolumeMeterCanvas {
     ) -> Vec<canvas::Geometry> {
         let lit = (self.volume * 15.0).round() as usize;
         // The tokens are part of the key so a theme switch redraws the cached bars.
-        let key = (lit, self.muted, Some(crate::theme::t()));
+        // Lonetrail draws 15 steps, Material a continuous bar.
+        let shown = crate::theme::t().pick(lit as u32, (self.volume * 1000.0).round() as u32);
+        let key = (shown, self.muted, Some(crate::theme::t()));
         if state.last.get() != key {
             state.cache.clear();
             state.last.set(key);
         }
         let geom = state.cache.draw(renderer, bounds.size(), |frame| {
+            let t = theme::t();
+            if t.is_material() {
+                // A Material slider: the track, its filled part and a thumb.
+                let (h, r) = (4.0_f32, 6.0_f32);
+                let y = (bounds.height - h) * 0.5;
+                let usable = (bounds.width - 2.0 * r).max(1.0);
+                let x = r + usable * self.volume.clamp(0.0, 1.0) as f32;
+                let bar = |x0: f32, x1: f32| {
+                    canvas::Path::rounded_rectangle(
+                        Point::new(x0, y),
+                        Size::new((x1 - x0).max(h), h),
+                        (h * 0.5).into(),
+                    )
+                };
+                let ink = if self.muted { t.line_strong } else { t.accent };
+                frame.fill(&bar(0.0, bounds.width), t.active_container);
+                frame.fill(&bar(0.0, x), ink);
+                frame.fill(&canvas::Path::circle(Point::new(x, bounds.height * 0.5), r), ink);
+                return;
+            }
             let count = 15usize;
             let gap = 2.0_f32;
             let bar_w = ((bounds.width - gap * (count as f32 - 1.0)) / count as f32).max(1.0);
@@ -222,6 +267,12 @@ impl<M> canvas::Program<M> for VolumeMeterCanvas {
 }
 
 pub(super) fn title_block<'a>(label: &str) -> Element<'a, Message> {
+    if theme::t().is_material() {
+        return text(theme::tracked(label))
+            .size(22)
+            .color(theme::t().text_strong)
+            .into();
+    }
     row![
         container(space::horizontal())
             .width(4)
@@ -246,8 +297,8 @@ pub(crate) fn orbit_tooltip<'a>(
     tooltip(
         content,
         container(
-            text(tip)
-                .size(11)
+            text(theme::hud(tip))
+                .size(theme::t().pick(11.0, 12.0))
                 .color(theme::t().text)
                 .wrapping(Wrapping::Word),
         )
@@ -255,11 +306,7 @@ pub(crate) fn orbit_tooltip<'a>(
         .padding([8, 12])
         .style(move |_t| container::Style {
             background: Some(Background::Color(theme::t().raised)),
-            border: Border {
-                color: theme::with_alpha(accent, 0.55),
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(theme::with_alpha(accent, 0.55), theme::t().radius.tag),
             shadow: iced::Shadow {
                 color: theme::with_alpha(theme::t().shadow, 0.72),
                 offset: iced::Vector::new(0.0, 6.0),
@@ -280,6 +327,24 @@ pub(super) fn orbit_section<'a>(
     dot_color: Color,
     body: Element<'a, Message>,
 ) -> Element<'a, Message> {
+    if theme::t().is_material() {
+        let head = text(theme::tracked(title))
+            .size(14)
+            .font(bold())
+            .color(theme::t().accent);
+        return container(
+            column![head, body].spacing(14).width(Length::Fill),
+        )
+        .padding([16, 20])
+        .width(Length::Fill)
+        .style(|_t| container::Style {
+            background: Some(Background::Color(theme::t().card)),
+            border: theme::surface_border(Color::TRANSPARENT, theme::t().radius.panel),
+            text_color: Some(theme::t().text),
+            ..Default::default()
+        })
+        .into();
+    }
     let head = container(
         row![
             container(space::horizontal())
@@ -297,7 +362,7 @@ pub(super) fn orbit_section<'a>(
     .padding([10, 16])
     .width(Length::Fill)
     .style(|_t| container::Style {
-        background: Some(Background::Color(theme::t().line_soft)),
+        background: Some(Background::Color(theme::t().section_head)),
         border: Border {
             color: theme::t().line,
             width: 1.0,
@@ -324,7 +389,7 @@ pub(super) fn orbit_section<'a>(
 }
 
 pub(super) fn tag_chip<'a>(label: &'a str, color: Color) -> Element<'a, Message> {
-    container(text(label).size(8).font(bold()).color(color))
+    container(text(theme::hud(label)).size(theme::t().pick(8.0, 9.0)).font(bold()).color(color))
         .padding(Padding {
             top: 3.0,
             right: 5.0,
@@ -333,11 +398,7 @@ pub(super) fn tag_chip<'a>(label: &'a str, color: Color) -> Element<'a, Message>
         })
         .style(move |_t| container::Style {
             background: Some(Background::Color(theme::with_alpha(color, 0.10))),
-            border: Border {
-                color,
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::surface_border(color, theme::t().radius.tag),
             ..Default::default()
         })
         .into()

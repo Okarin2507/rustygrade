@@ -18,10 +18,16 @@ const FIXED: &[&str] = &[
 /// unchanged, so it is safe on mixed content; never pass user metadata.
 pub fn hud<'a>(s: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
     let s = s.into();
-    if t().is_material() && is_hud(&s) {
-        Cow::Owned(sentence(&s))
-    } else {
-        s
+    if !t().is_material() {
+        return s;
+    }
+    if is_hud(&s) {
+        return Cow::Owned(sentence(&s));
+    }
+    // `PLAYBACK_FAILED // file not found`: only the label part is ours to reword.
+    match s.split_once(" // ") {
+        Some((label, rest)) if is_hud(label) => Cow::Owned(format!("{} · {rest}", sentence(label))),
+        _ => s,
     }
 }
 

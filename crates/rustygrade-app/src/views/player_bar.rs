@@ -1,7 +1,7 @@
 use iced::widget::canvas::Canvas;
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, slider, space, stack, text, tooltip};
-use iced::{Alignment, Background, Border, Color, Element, Length, Shadow, Vector};
+use iced::{Alignment, Background, Color, Element, Length, Shadow, Vector};
 
 use super::widgets::{SeekStripSpec, VolumeMeterCanvas, seek_strip};
 use super::{bold, link_style};
@@ -36,7 +36,7 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
             Some(t.id.clone()),
         ),
         None => (
-            "NO TRACK LOADED".to_owned(),
+            theme::hud("NO TRACK LOADED").into_owned(),
             "Select an album to begin".to_owned(),
             None,
             None,
@@ -54,14 +54,14 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
         max_dur,
         SeekStripSpec {
             height: 12.0,
-            track_h: 3.0,
+            track_h: theme::t().pick(3.0, 4.0),
             fill: accent,
-            track: theme::t().line_soft,
-            knob: Some(theme::t().text_strong),
+            track: theme::t().pick(theme::t().line_soft, theme::t().active_container),
+            knob: Some(theme::t().pick(theme::t().text_strong, accent)),
         },
     );
 
-    let cover_btn = button(render_cover(cover_path, 56.0, 0.0, accent, &title))
+    let cover_btn = button(render_cover(cover_path, 56.0, theme::t().radius.cover, accent, &title))
         .padding(0)
         .style(theme::bare_button_style())
         .on_press(Message::SelectTab(if app.active_tab == Tab::NowPlaying {
@@ -72,7 +72,7 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
     let left = row![
         cover_btn,
         column![
-            text(pages::fit(&title.to_uppercase(), 300.0, 14.0).into_owned())
+            text(pages::fit(&theme::caps(&title), 300.0, 14.0).into_owned())
                 .size(14)
                 .font(bold())
                 .color(theme::t().text)
@@ -159,11 +159,7 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
             .padding([4, 8])
             .style(move |_t| container::Style {
                 background: Some(Background::Color(theme::t().raised)),
-                border: Border {
-                    color: theme::with_alpha(vol_accent, 0.65),
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                border: theme::surface_border(theme::with_alpha(vol_accent, 0.65), theme::t().radius.tag),
                 shadow: Shadow {
                     color: theme::with_alpha(theme::t().shadow, 0.72),
                     offset: Vector::new(0.0, 4.0),
@@ -276,11 +272,7 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
     .width(Length::Fill)
     .style(|_t| container::Style {
         background: Some(Background::Color(theme::t().surface)),
-        border: Border {
-            color: theme::t().line_soft,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::surface_border(theme::t().line_soft, 0.0),
         ..Default::default()
     })
     .into()

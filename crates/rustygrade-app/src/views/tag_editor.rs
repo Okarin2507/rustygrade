@@ -182,7 +182,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         let mut lyric_actions = row![].spacing(6).align_y(Alignment::Center);
         if draft.pending_lyrics.is_some() {
             lyric_actions = lyric_actions.push(
-                button(text("CLEAR").size(9).font(bold()).color(theme::t().text_dim))
+                button(text(theme::hud("CLEAR")).size(9).font(bold()).color(theme::t().text_dim))
                     .padding([5, 8])
                     .style(theme::ghost_button_style(false))
                     .on_press_maybe(editable.then_some(Message::TagClearStagedLyrics)),
@@ -192,7 +192,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
             button(
                 row![
                     icons::icon("download", 12.0, theme::t().positive),
-                    text("FETCH LYRICS").size(10).font(bold()).color(theme::t().text),
+                    text(theme::hud("FETCH LYRICS")).size(10).font(bold()).color(theme::t().text),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -230,7 +230,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
             .push(lyrics_box);
     }
     fields = fields.push(space::vertical().height(8)).push(
-        text("WRITTEN INTO THE FILES. ONLY CHANGED FIELDS ARE WRITTEN.")
+        text(theme::hud("WRITTEN INTO THE FILES. ONLY CHANGED FIELDS ARE WRITTEN."))
             .size(9)
             .color(theme::t().text_hint),
     );
@@ -250,7 +250,7 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         .into();
 
     let saving_indicator: Element<'a, Message> = if draft.saving {
-        text("WRITING_TAGS...")
+        text(theme::hud("WRITING_TAGS..."))
             .size(10)
             .font(bold())
             .color(theme::t().positive)
@@ -259,11 +259,11 @@ pub(super) fn tag_editor_modal<'a>(app: &'a App, draft: &'a TagDraft) -> Element
         space::horizontal().into()
     };
 
-    let cancel_btn = button(text("CANCEL").size(12).color(theme::t().text_dim))
+    let cancel_btn = button(text(theme::hud("CANCEL")).size(12).color(theme::t().text_dim))
         .padding([8, 14])
         .style(theme::bare_button_style())
         .on_press_maybe(editable.then_some(Message::CloseTagEditor));
-    let save_btn = button(text("SAVE").size(12).font(bold()))
+    let save_btn = button(text(theme::hud("SAVE")).size(12).font(bold()))
         .padding([8, 16])
         .style(theme::accent_button_style())
         .on_press_maybe(editable.then_some(Message::SaveTrackTags));

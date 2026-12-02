@@ -3,9 +3,11 @@
 //! The UI strings are uppercase labels, so a count and its unit are composed here instead of
 //! every view spelling `format!("{n} TRACKS")` (which produced "1 TRACKS").
 
+use crate::theme;
+
 /// `1 TRACK` / `2 TRACKS`; `n` is the number shown.
 pub(crate) fn plural(n: usize, singular: &str, plural: &str) -> String {
-    format!("{n} {}", if n == 1 { singular } else { plural })
+    theme::hud(format!("{n} {}", if n == 1 { singular } else { plural })).into_owned()
 }
 
 /// `1 TRACK` / `2 TRACKS`.
@@ -20,11 +22,12 @@ pub(crate) fn albums(n: usize) -> String {
 
 /// `44.1 KHZ` / `96 KHZ`, the label used by the settings audio panel and the full-screen badges.
 pub(crate) fn fmt_audio_rate(rate: i32) -> String {
-    if rate % 1000 == 0 {
+    let label = if rate % 1000 == 0 {
         format!("{} KHZ", rate / 1000)
     } else {
         format!("{:.1} KHZ", rate as f64 / 1000.0)
-    }
+    };
+    theme::hud(label).into_owned()
 }
 
 #[cfg(test)]

@@ -123,7 +123,7 @@ pub fn media_card_opts<'a>(
         Some(m) => {
             let pic = match cover {
                 Some(h) => motion::zoom_cover(m.key, h.clone(), side),
-                None => render_cover(None, side, 0.0, accent, mono),
+                None => render_cover(None, side, theme::t().radius.cover, accent, mono),
             };
             let mut layers: Vec<Element<'_, Message>> = vec![pic];
             if let Some(play) = &m.play {
@@ -139,7 +139,7 @@ pub fn media_card_opts<'a>(
             }
             stack(layers).into()
         }
-        None => render_cover(cover, side, 0.0, accent, mono),
+        None => render_cover(cover, side, theme::t().radius.cover, accent, mono),
     };
     media_card_custom(title, caption, cover_el, card_w, card_h, msg)
 }
@@ -155,7 +155,7 @@ pub fn media_card_custom<'a>(
 ) -> Element<'a, Message> {
     let side = (card_w - 24.0).min(card_h - CARD_TEXT_H).max(60.0);
     let name = fit(&title, side, 13.0).into_owned();
-    let cap = fit(&caption, side, 10.0).into_owned();
+    let cap = fit(&caption, side, theme::t().pick(10.0, 11.0)).into_owned();
 
     let card_col = column![
         cover_el,
@@ -165,7 +165,7 @@ pub fn media_card_custom<'a>(
             .color(theme::t().text)
             .wrapping(Wrapping::None),
         text(cap)
-            .size(10)
+            .size(theme::t().pick(10.0, 11.0))
             .color(theme::t().text_mute)
             .wrapping(Wrapping::None),
     ]
@@ -211,6 +211,10 @@ pub fn liked_playlist_card<'a>(
                     .add_stop(1.0, Color::from_rgb8(0xC4, 0xEF, 0xD9))
                     .into(),
             )),
+            border: Border {
+                radius: theme::t().radius.cover.into(),
+                ..Border::default()
+            },
             ..Default::default()
         });
     let cover_el: Element<'_, Message> = if let Some(play_msg) = play {
@@ -335,6 +339,7 @@ pub fn virtual_card_grid<'a>(
         ),
         smooth(
             scrollable(container(stack_col).padding(Padding::ZERO.right(14.0)))
+                .style(theme::scroll_style)
                 .id(scroll_id)
                 .on_scroll(|vp| Message::LibScrolled(vp.absolute_offset().y))
                 .height(Length::Fill),
@@ -401,8 +406,8 @@ pub fn artists_grid<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
 pub fn empty_state<'a>(title: &'a str, sub: &'a str) -> Element<'a, Message> {
     container(
         column![
-            text(title).size(24).font(bold()).color(theme::t().text_strong),
-            text(sub).size(12).color(theme::t().text_mute),
+            text(theme::hud(title)).size(24).font(bold()).color(theme::t().text_strong),
+            text(theme::hud(sub)).size(12).color(theme::t().text_mute),
         ]
         .spacing(8)
         .align_x(Alignment::Center),
@@ -417,12 +422,12 @@ pub fn empty_state<'a>(title: &'a str, sub: &'a str) -> Element<'a, Message> {
 pub fn empty_library_box(hint: &str) -> Element<'_, Message> {
     let box_inner = column![
         icons::icon("folderplus", 48.0, theme::t().line),
-        text("DATABASE_EMPTY")
+        text(theme::hud("DATABASE_EMPTY"))
             .size(18)
             .font(bold())
             .color(theme::t().text_mute),
-        text(hint.to_owned()).size(11).color(theme::t().text_mute),
-        button(text("INITIATE_SCAN").size(10).font(bold()))
+        text(theme::hud(hint)).size(11).color(theme::t().text_mute),
+        button(text(theme::hud("INITIATE_SCAN")).size(10).font(bold()))
             .padding([8, 20])
             .style(|_t, s| {
                 let hover = matches!(s, button::Status::Hovered | button::Status::Pressed);
@@ -433,11 +438,7 @@ pub fn empty_library_box(hint: &str) -> Element<'_, Message> {
                         theme::with_alpha(theme::t().warm, 0.14)
                     })),
                     text_color: if hover { theme::t().on_fill } else { theme::t().warm },
-                    border: Border {
-                        color: theme::t().warm,
-                        width: 1.0,
-                        radius: 0.0.into(),
-                    },
+                    border: theme::control_border(theme::t().warm, theme::t().radius.control),
                     ..Default::default()
                 }
             })
@@ -457,7 +458,7 @@ pub fn empty_library_box(hint: &str) -> Element<'_, Message> {
                 border: Border {
                     color: theme::t().line,
                     width: 1.0,
-                    radius: 8.0.into(),
+                    radius: theme::t().pick(8.0, theme::t().radius.panel).into(),
                 },
                 ..Default::default()
             }),

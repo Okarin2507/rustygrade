@@ -99,7 +99,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
     }
 
     let match_line = row![
-        text("MATCH").size(9).style(field_label_style),
+        text(theme::hud("MATCH")).size(9).style(field_label_style),
         chip(
             "ALL",
             draft.match_all,
@@ -110,7 +110,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
             !draft.match_all,
             Message::SmartDraftMatchAllChanged(false)
         ),
-        text("OF THESE RULES").size(9).style(field_label_style),
+        text(theme::hud("OF THESE RULES")).size(9).style(field_label_style),
     ]
     .spacing(8)
     .align_y(Alignment::Center);
@@ -118,7 +118,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
     let add_rule_btn = button(
         row![
             icons::icon("plus", 12.0, theme::t().text_dim),
-            text("ADD_RULE").size(10).color(theme::t().text),
+            text(theme::hud("ADD_RULE")).size(10).color(theme::t().text),
         ]
         .spacing(6)
         .align_y(Alignment::Center),
@@ -127,7 +127,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
     .style(outline_button_style(false))
     .on_press(Message::AddSmartRule);
 
-    let mut limit_input = text_input("NONE", &draft.limit)
+    let mut limit_input = text_input(&theme::hud("NONE"), &draft.limit)
         .size(12)
         .padding([8, 10])
         .style(theme::input_style)
@@ -138,14 +138,14 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
     }
 
     let order_row = row![
-        text("ORDER").size(9).style(field_label_style),
+        text(theme::hud("ORDER")).size(9).style(field_label_style),
         pick_list(sort_opts, selected_sort, Message::SmartDraftSortChanged)
             .text_size(11)
             .width(Length::Fixed(190.0))
             .style(theme::pick_style)
             .menu_style(theme::pick_menu_style),
         space::horizontal().width(16),
-        text("LIMIT").size(9).style(field_label_style),
+        text(theme::hud("LIMIT")).size(9).style(field_label_style),
         limit_input,
     ]
     .spacing(8)
@@ -157,7 +157,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
         format!("{} MATCH", crate::views::fmt_tracks(draft.match_count))
     };
 
-    let mut name_input = text_input("ENTER_DESIGNATION...", &draft.name)
+    let mut name_input = text_input(&theme::hud("ENTER_DESIGNATION..."), &draft.name)
         .size(13)
         .padding([10, 10])
         .style(theme::input_style)
@@ -181,7 +181,7 @@ pub(super) fn smart_editor_modal(window_size: Size, draft: &SmartDraft) -> Eleme
     let save_label = if draft.id > 0 { "SAVE" } else { "CREATE" };
     let footer = row![
         space::horizontal(),
-        button(text("CANCEL").size(10).font(bold()).color(theme::t().text_dim))
+        button(text(theme::hud("CANCEL")).size(10).font(bold()).color(theme::t().text_dim))
             .padding([8, 16])
             .style(theme::bare_button_style())
             .on_press(Message::CancelSmartPlaylist),

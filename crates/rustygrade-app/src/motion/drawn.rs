@@ -34,12 +34,15 @@ enum Drawing<Message> {
     CardPlay {
         normal: svg::Handle,
         hover: svg::Handle,
+        glyph: svg::Handle,
         on_press: Message,
         clip_below: f32,
     },
     Hex {
         normal: svg::Handle,
         hover: svg::Handle,
+        glyph: svg::Handle,
+        media: bool,
     },
     UnderImage {
         handle: iced::widget::image::Handle,
@@ -167,6 +170,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
         };
         let v = Tween::step(&state.tween, self.key, target, now, self.dur, self.ease);
         let bounds = layout.bounds();
+        let t = crate::theme::t();
         match &self.drawing {
             Drawing::ZoomCover { handle } => {
                 iced::widget::image::draw(
@@ -174,7 +178,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                     layout,
                     handle,
                     None,
-                    iced::border::Radius::default(),
+                    t.radius.cover.into(),
                     ContentFit::Cover,
                     iced::widget::image::FilterMethod::Linear,
                     iced::Rotation::default(),
@@ -214,7 +218,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                 );
             }
             Drawing::Bar { color } => {
-                if v > 0.001 {
+                if v > 0.001 && !t.is_material() {
                     renderer.fill_quad(
                         Quad {
                             bounds: Rectangle {
@@ -230,6 +234,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
             Drawing::CardPlay {
                 normal,
                 hover,
+                glyph,
                 clip_below,
                 ..
             } => {
@@ -247,6 +252,13 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                         return;
                     };
                     let own_hover = cursor.is_over(bounds);
+                    if t.is_material() {
+                        let fill = if own_hover { t.primary_hover } else { t.primary };
+                        renderer.with_layer(clip, |r| {
+                            draw_round_play(r, at, fill, t.on_primary, glyph, 22.0, v, clip);
+                        });
+                        return;
+                    }
                     renderer.with_layer(clip, |r| {
                         r.draw_svg(
                             Svg {
@@ -265,7 +277,12 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                     });
                 }
             }
-            Drawing::Hex { normal, hover } => {
+            Drawing::Hex {
+                normal,
+                hover,
+                glyph,
+                media,
+            } => {
                 let pressed = if ctx.is_some_and(|c| c.pressed) {
                     1.0
                 } else {
@@ -288,6 +305,25 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                     width: bounds.width * s,
                     height: bounds.height * s,
                 };
+                if t.is_material() {
+                    let side = at.height.min(at.width);
+                    let round = Rectangle {
+                        x: at.center_x() - side / 2.0,
+                        y: at.center_y() - side / 2.0,
+                        width: side,
+                        height: side,
+                    };
+                    let (rest, ink) = if *media {
+                        (t.media_accent, t.on_media_accent)
+                    } else {
+                        (t.primary, t.on_primary)
+                    };
+                    let fill = lerp_color(rest, ink, 0.08 * v);
+                    draw_round_play(
+                        renderer, round, fill, ink, glyph, side * 0.52, 1.0, round,
+                    );
+                    return;
+                }
                 let svg = |handle: &svg::Handle, opacity: f32| Svg {
                     handle: handle.clone(),
                     color: None,
@@ -310,7 +346,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                             layout,
                             handle,
                             None,
-                            iced::border::Radius::default(),
+                            t.radius.cover.into(),
                             ContentFit::Cover,
                             iced::widget::image::FilterMethod::Linear,
                             iced::Rotation::default(),
@@ -320,6 +356,7 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
                     });
                 }
             }
+            Drawing::Corner { .. } if t.is_material() => {}
             Drawing::Corner { rest, hover } => {
                 let color = if hovered_in_scope() { *hover } else { *rest };
                 for b in [
@@ -345,6 +382,50 @@ impl<Message: Clone> Widget<Message, iced::Theme, iced::Renderer> for Drawn<Mess
             }
         }
     }
+}
+
+/// Material's round play button: a filled circle with a glyph `size` px wide in its middle.
+#[allow(clippy::too_many_arguments)]
+fn draw_round_play(
+    renderer: &mut iced::Renderer,
+    at: Rectangle,
+    fill: Color,
+    ink: Color,
+    glyph: &svg::Handle,
+    size: f32,
+    opacity: f32,
+    clip: Rectangle,
+) {
+    renderer.fill_quad(
+        Quad {
+            bounds: at,
+            border: iced::Border {
+                radius: (at.width / 2.0).into(),
+                ..Default::default()
+            },
+            ..Quad::default()
+        },
+        Background::Color(Color {
+            a: fill.a * opacity,
+            ..fill
+        }),
+    );
+    let icon = Rectangle {
+        x: at.center_x() - size / 2.0,
+        y: at.center_y() - size / 2.0,
+        width: size,
+        height: size,
+    };
+    renderer.draw_svg(
+        Svg {
+            handle: glyph.clone(),
+            color: Some(ink),
+            rotation: Radians(0.0),
+            opacity,
+        },
+        icon,
+        clip,
+    );
 }
 
 fn drawn<'a, Message: Clone + 'a>(
@@ -433,6 +514,7 @@ pub fn card_play<'a, Message: Clone + 'a>(
         Drawing::CardPlay {
             normal: crate::icons::card_play_handle(false),
             hover: crate::icons::card_play_handle(true),
+            glyph: crate::icons::handle("play"),
             on_press,
             clip_below,
         },
@@ -445,7 +527,11 @@ const HEX_PRESS: Duration = Duration::from_millis(90);
 
 /// The hexagonal play / pause button: the fill whitens on hover and the hex dips while pressed,
 /// but its drawn footprint stays fixed so the rows around it never appear to move.
-pub fn hex<'a, Message: Clone + 'a>(playing: bool, width: f32) -> Element<'a, Message> {
+pub fn hex<'a, Message: Clone + 'a>(
+    playing: bool,
+    width: f32,
+    media: bool,
+) -> Element<'a, Message> {
     drawn(
         0,
         Length::Fixed(width),
@@ -455,6 +541,8 @@ pub fn hex<'a, Message: Clone + 'a>(playing: bool, width: f32) -> Element<'a, Me
         Drawing::Hex {
             normal: crate::icons::hex_play_handle(playing, false),
             hover: crate::icons::hex_play_handle(playing, true),
+            glyph: crate::icons::handle(if playing { "pause" } else { "play" }),
+            media,
         },
     )
 }

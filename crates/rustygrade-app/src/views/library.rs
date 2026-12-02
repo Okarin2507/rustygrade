@@ -26,13 +26,13 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                         "play",
                         11.0,
                         if has_tracks {
-                            theme::t().background
+                            theme::t().on_primary
                         } else {
                             theme::t().text_mute
                         },
                     ),
-                    text("PLAY ALL").size(10).font(bold()).color(if has_tracks {
-                        theme::t().background
+                    text(theme::hud("PLAY ALL")).size(10).font(bold()).color(if has_tracks {
+                        theme::t().on_primary
                     } else {
                         theme::t().text_mute
                     }),
@@ -47,16 +47,19 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                     background: Some(Background::Color(if !has_tracks {
                         theme::t().line_soft
                     } else if hot {
-                        theme::t().text_strong
+                        theme::t().primary_hover
                     } else {
-                        theme::t().text
+                        theme::t().primary
                     })),
                     text_color: if has_tracks {
-                        theme::t().background
+                        theme::t().on_primary
                     } else {
                         theme::t().text_mute
                     },
-                    border: Border::default(),
+                    border: Border {
+                        radius: theme::t().radius.control.into(),
+                        ..Border::default()
+                    },
                     ..Default::default()
                 }
             })
@@ -73,7 +76,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                             theme::t().text_mute
                         },
                     ),
-                    text("SHUFFLE").size(10).font(bold()).color(if has_tracks {
+                    text(theme::hud("SHUFFLE")).size(10).font(bold()).color(if has_tracks {
                         theme::t().text
                     } else {
                         theme::t().text_mute
@@ -89,7 +92,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             let sort_btn = button(
                 row![
                     icons::icon("filter", 12.0, theme::t().text_dim),
-                    text(format!("SORT: {}", app.library_sort.field().label()))
+                    text(theme::hud(format!("SORT: {}", app.library_sort.field().label())))
                         .size(10)
                         .color(theme::t().text),
                     icons::icon("chevrondown", 11.0, theme::t().text_dim),
@@ -105,7 +108,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                 button(
                     row![
                         icons::icon(order_icon, 12.0, theme::t().positive),
-                        text(app.library_sort.order().label())
+                        text(theme::hud(app.library_sort.order().label()))
                             .size(10)
                             .font(bold())
                             .color(theme::t().text),
@@ -133,7 +136,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             let new_btn = button(
                 row![
                     icons::icon("plus", 12.0, theme::t().warm),
-                    text("NEW PLAYLIST").size(10).font(bold()),
+                    text(theme::hud("NEW PLAYLIST")).size(10).font(bold()),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -145,7 +148,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             let smart_btn = button(
                 row![
                     icons::icon("plus", 12.0, theme::t().positive),
-                    text("NEW SMART").size(10).font(bold()),
+                    text(theme::hud("NEW SMART")).size(10).font(bold()),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -157,7 +160,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             let import_btn = button(
                 row![
                     icons::icon("download", 12.0, theme::t().text_dim),
-                    text("IMPORT").size(10).font(bold()),
+                    text(theme::hud("IMPORT")).size(10).font(bold()),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
@@ -172,7 +175,7 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                 smart_btn,
                 import_btn,
                 space::horizontal(),
-                text(format!("{custom_n} CUSTOM · {smart_n} SMART"))
+                text(theme::hud(format!("{custom_n} CUSTOM · {smart_n} SMART")))
                     .size(10)
                     .color(theme::t().text_mute),
             ]
@@ -272,12 +275,12 @@ fn tracks_list(app: &App, accent: Color) -> Element<'_, Message> {
                 .width(48)
                 .align_x(Alignment::Center),
             space::horizontal().width(42),
-            text("TRACK")
+            text(theme::hud("TRACK"))
                 .size(10)
                 .color(theme::t().text_mute)
                 .width(Length::Fill),
             space::horizontal().width(58),
-            container(text("DURATION").size(10).color(theme::t().text_mute))
+            container(text(theme::hud("DURATION")).size(10).color(theme::t().text_mute))
                 .width(76)
                 .align_x(Alignment::Center),
         ]
@@ -291,11 +294,7 @@ fn tracks_list(app: &App, accent: Color) -> Element<'_, Message> {
         left: 0.0,
     })
     .style(|_t| container::Style {
-        border: Border {
-            color: theme::t().line,
-            width: 1.0,
-            radius: 0.0.into(),
-        },
+        border: theme::surface_border(theme::t().line, 0.0),
         ..Default::default()
     });
 
@@ -345,6 +344,7 @@ fn tracks_list(app: &App, accent: Color) -> Element<'_, Message> {
         ),
         smooth(
             scrollable(container(list_col).padding(Padding::ZERO.right(14.0)))
+                .style(theme::scroll_style)
                 .id(app.lib_scroll_id.clone())
                 .on_scroll(|vp| Message::LibScrolled(vp.absolute_offset().y))
                 .height(Length::Fill),
@@ -381,7 +381,7 @@ fn albums_grid(app: &App, accent: Color) -> Element<'_, Message> {
             let key_menu = key.clone();
             let card = pages::media_card_opts(
                 a.name.clone(),
-                a.artist.to_uppercase(),
+                theme::caps(&a.artist),
                 cover,
                 &a.name,
                 card_w,

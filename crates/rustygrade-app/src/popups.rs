@@ -113,7 +113,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             .width(8)
             .height(8)
             .style(theme::fill_style(theme::t().positive)),
-        text("ADD TO PLAYLIST")
+        text(theme::hud("ADD TO PLAYLIST"))
             .size(12)
             .font(bold())
             .color(theme::t().text_soft),
@@ -131,7 +131,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     if app.collections.playlists.is_empty() {
         list = list.push(
             container(
-                text("NO PLAYLISTS YET")
+                text(theme::hud("NO PLAYLISTS YET"))
                     .size(11)
                     .color(theme::t().text_mute),
             )
@@ -184,7 +184,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     let footer = button(
         row![
             crate::icons::icon("plus", 12.0, theme::t().warm),
-            text("NEW PLAYLIST").size(10).font(bold()).color(theme::t().text),
+            text(theme::hud("NEW PLAYLIST")).size(10).font(bold()).color(theme::t().text),
         ]
         .spacing(8)
         .align_y(Alignment::Center),
@@ -331,12 +331,12 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             .width(8)
             .height(8)
             .style(theme::fill_style(theme::t().active)),
-        text("QUEUE SYSTEM")
+        text(theme::hud("QUEUE SYSTEM"))
             .size(12)
             .font(bold())
             .color(theme::t().text_soft),
         space::horizontal(),
-        button(text("CLEAR_ALL").size(9).color(if has_tracks {
+        button(text(theme::hud("CLEAR_ALL")).size(9).color(if has_tracks {
             theme::t().text_dim
         } else {
             theme::t().text_mute
@@ -357,7 +357,7 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     if app.queue_tracks.is_empty() {
         list = list.push(
             container(
-                text("QUEUE_EMPTY")
+                text(theme::hud("QUEUE_EMPTY"))
                     .size(12)
                     .font(iced::Font {
                         style: iced::font::Style::Italic,
@@ -474,7 +474,7 @@ fn effective_crossfade_seconds(saved: i32, direct_active: bool) -> i32 {
 }
 
 fn override_badge<'a>() -> Element<'a, Message> {
-    text("BIT-PERFECT OVERRIDE")
+    text(theme::hud("BIT-PERFECT OVERRIDE"))
         .size(9)
         .font(bold())
         .color(theme::t().active)

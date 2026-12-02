@@ -46,8 +46,8 @@ pub(crate) fn flyout_menu<'a>(
     let entries: Vec<Element<'a, Message>> = items
         .into_iter()
         .map(|(label, selected, msg)| {
-            button(text(label).size(10).color(if selected {
-                theme::t().warm
+            button(text(theme::hud(label)).size(theme::t().pick(10.0, 13.0)).color(if selected {
+                theme::t().pick(theme::t().warm, theme::t().on_menu_selected)
             } else {
                 theme::t().text_soft
             }))
@@ -56,15 +56,18 @@ pub(crate) fn flyout_menu<'a>(
             .style(move |_t, st| button::Style {
                 background: Some(Background::Color(
                     if matches!(st, button::Status::Hovered) {
-                        theme::t().line_soft
+                        theme::t().pick(theme::t().line_soft, theme::t().hover)
                     } else if selected {
-                        theme::with_alpha(theme::t().warm, 0.08)
+                        theme::t().pick(theme::with_alpha(theme::t().warm, 0.08), theme::t().menu_selected)
                     } else {
                         Color::TRANSPARENT
                     },
                 )),
                 text_color: theme::t().text,
-                border: Border::default(),
+                border: Border {
+                    radius: theme::t().radius.row.into(),
+                    ..Border::default()
+                },
                 ..Default::default()
             })
             .on_press(msg)
@@ -77,11 +80,7 @@ pub(crate) fn flyout_menu<'a>(
             .width(width)
             .style(|_t| container::Style {
                 background: Some(Background::Color(theme::t().raised)),
-                border: Border {
-                    color: theme::t().line_strong,
-                    width: 1.0,
-                    radius: 0.0.into(),
-                },
+                border: theme::surface_border(theme::t().line_strong, theme::t().radius.menu),
                 shadow: iced::Shadow {
                     color: theme::with_alpha(theme::t().shadow, 0.6),
                     offset: iced::Vector::new(0.0, 8.0),
@@ -99,16 +98,15 @@ pub(crate) fn outline_button_style(
         let hot = open || matches!(st, button::Status::Hovered);
         button::Style {
             background: Some(Background::Color(if hot {
-                theme::t().line_soft
+                theme::t().pick(theme::t().line_soft, theme::t().hover)
             } else {
                 Color::TRANSPARENT
             })),
             text_color: theme::t().text,
-            border: Border {
-                color: if hot { theme::t().text_mute } else { theme::t().line },
-                width: 1.0,
-                radius: 0.0.into(),
-            },
+            border: theme::control_border(
+                if hot { theme::t().text_mute } else { theme::t().line },
+                theme::t().radius.control,
+            ),
             ..Default::default()
         }
     }
@@ -118,7 +116,7 @@ fn view_drop_overlay<'a>(accent: Color) -> Element<'a, Message> {
     let overlay = container(
         container(
             column![
-                text("DROP MUSIC TO IMPORT").size(18).color(accent),
+                text(theme::hud("DROP MUSIC TO IMPORT")).size(18).color(accent),
                 text("Folders are added & scanned; single tracks are scanned directly.")
                     .size(13)
                     .color(theme::t().text_dim),
@@ -180,6 +178,11 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
     ]
     .width(Length::Fill);
 
+    let stripe: Element<'_, Message> = if theme::t().is_material() {
+        space::vertical().height(2).into()
+    } else {
+        stripe.into()
+    };
     let content = column![
         stripe,
         if full_bleed || shown == Tab::Search {

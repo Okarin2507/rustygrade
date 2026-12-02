@@ -58,7 +58,7 @@ pub(super) fn lyrics_batch_modal<'a>(
 
     let targets_list: Element<'_, Message> = if state.targets.is_empty() {
         let mut quick = column![
-            text("NO FOLDERS OR FILES SELECTED")
+            text(theme::hud("NO FOLDERS OR FILES SELECTED"))
                 .size(10)
                 .font(bold())
                 .color(theme::t().text_dim),
@@ -82,7 +82,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                                 .color(theme::t().text_soft)
                                 .wrapping(Wrapping::None),
                             space::horizontal(),
-                            text("+ ADD").size(9).font(bold()).color(theme::t().positive),
+                            text(theme::hud("+ ADD")).size(9).font(bold()).color(theme::t().positive),
                         ]
                         .spacing(8)
                         .align_y(Alignment::Center),
@@ -194,7 +194,7 @@ pub(super) fn lyrics_batch_modal<'a>(
     };
 
     let save_mode_row = row![
-        text("SAVE TARGET")
+        text(theme::hud("SAVE TARGET"))
             .size(11)
             .font(bold())
             .color(theme::t().text_dim)
@@ -226,7 +226,7 @@ pub(super) fn lyrics_batch_modal<'a>(
     };
 
     let providers_row = row![
-        text("PROVIDERS")
+        text(theme::hud("PROVIDERS"))
             .size(11)
             .font(bold())
             .color(theme::t().text_dim)
@@ -266,7 +266,7 @@ pub(super) fn lyrics_batch_modal<'a>(
     }
     let skip_row = orbit_tooltip(
         row![
-            text("SKIP EXISTING")
+            text(theme::hud("SKIP EXISTING"))
                 .size(11)
                 .font(bold())
                 .color(theme::t().text_dim)
@@ -504,7 +504,7 @@ pub(super) fn lyrics_batch_modal<'a>(
 
     let footer: Element<'_, Message> = if state.running {
         row![
-            text("FETCHING IN BACKGROUND...")
+            text(theme::hud("FETCHING IN BACKGROUND..."))
                 .size(10)
                 .font(bold())
                 .color(theme::t().positive),
@@ -513,7 +513,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                 button(
                     row![
                         icons::icon("minus", 12.0, theme::t().text),
-                        text("MINIMIZE").size(11).font(bold()),
+                        text(theme::hud("MINIMIZE")).size(11).font(bold()),
                     ]
                     .spacing(6)
                     .align_y(Alignment::Center),
@@ -525,7 +525,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                 theme::t().positive,
                 iced::widget::tooltip::Position::Top,
             ),
-            button(text("CANCEL FETCH").size(11).font(bold()))
+            button(text(theme::hud("CANCEL FETCH")).size(11).font(bold()))
                 .padding([8, 14])
                 .style(theme::ghost_button_style(true))
                 .on_press(Message::LyricsBatchCancel),
@@ -535,12 +535,12 @@ pub(super) fn lyrics_batch_modal<'a>(
         .into()
     } else {
         let hint: Element<'_, Message> = if state.targets.is_empty() {
-            text("ADD FOLDERS OR FILES TO BEGIN")
+            text(theme::hud("ADD FOLDERS OR FILES TO BEGIN"))
                 .size(10)
                 .color(theme::t().text_mute)
                 .into()
         } else if !providers_ok {
-            text("ENABLE AT LEAST ONE PROVIDER")
+            text(theme::hud("ENABLE AT LEAST ONE PROVIDER"))
                 .size(10)
                 .color(theme::t().warm)
                 .into()
@@ -553,11 +553,11 @@ pub(super) fn lyrics_batch_modal<'a>(
         row![
             hint,
             space::horizontal(),
-            button(text("CLOSE").size(12).color(theme::t().text_dim))
+            button(text(theme::hud("CLOSE")).size(12).color(theme::t().text_dim))
                 .padding([8, 14])
                 .style(theme::bare_button_style())
                 .on_press(Message::CloseLyricsBatchModal),
-            button(text("START FETCH").size(12).font(bold()))
+            button(text(theme::hud("START FETCH")).size(12).font(bold()))
                 .padding([8, 16])
                 .style(theme::accent_button_style())
                 .on_press_maybe(can_start.then_some(Message::LyricsBatchStart)),

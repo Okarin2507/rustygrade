@@ -18,7 +18,7 @@ pub(super) fn title_strip<'a>() -> Element<'a, Message> {
         .style(move |_t, status| button::Style {
             background: if matches!(status, button::Status::Hovered) {
                 Some(Background::Color(if is_close {
-                    theme::t().warm
+                    theme::t().pick(theme::t().warm, theme::t().danger)
                 } else {
                     theme::t().raised
                 }))
@@ -30,7 +30,10 @@ pub(super) fn title_strip<'a>() -> Element<'a, Message> {
             } else {
                 theme::t().text_dim
             },
-            border: Border::default(),
+            border: Border {
+                radius: theme::t().radius.row.into(),
+                ..Border::default()
+            },
             ..Default::default()
         })
         .on_press(msg)

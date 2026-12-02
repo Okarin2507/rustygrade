@@ -15,7 +15,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
         |label: &'static str| text(label).size(9).font(bold()).color(theme::t().text_mute);
     let busy = p.downloading;
     let input = |value: &str, on: fn(String) -> Message| {
-        let t = text_input("", value)
+        let t = text_input(&theme::hud(""), value)
             .size(12)
             .padding([8, 10])
             .style(theme::input_style)
@@ -26,7 +26,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
             t.on_input(on).on_submit(Message::CoverPickerSearch)
         }
     };
-    let search_btn = button(text("SEARCH").size(10).font(bold()).color(theme::t().text))
+    let search_btn = button(text(theme::hud("SEARCH")).size(10).font(bold()).color(theme::t().text))
         .padding(Padding {
             top: 9.5,
             right: 14.0,
@@ -121,7 +121,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     }
     if status_items.is_empty() {
         status_items.push(
-            text("> NO ONLINE APIS ENABLED IN SETTINGS")
+            text(theme::hud("> NO ONLINE APIS ENABLED IN SETTINGS"))
                 .size(9)
                 .color(theme::t().warm)
                 .into(),
@@ -273,7 +273,7 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
         .into();
 
     let left: Element<'_, Message> = if busy {
-        text("DOWNLOADING_FULL_RES...")
+        text(theme::hud("DOWNLOADING_FULL_RES..."))
             .size(10)
             .font(bold())
             .color(theme::t().positive)
@@ -295,11 +295,11 @@ pub(super) fn cover_picker_modal<'a>(app: &'a App, p: &'a Picker) -> Element<'a,
     } else {
         space::horizontal().into()
     };
-    let cancel_btn = button(text("CANCEL").size(12).color(theme::t().text_dim))
+    let cancel_btn = button(text(theme::hud("CANCEL")).size(12).color(theme::t().text_dim))
         .padding([8, 14])
         .style(theme::bare_button_style())
         .on_press(Message::CoverPickerClose);
-    let use_btn = button(text("USE COVER").size(12).font(bold()))
+    let use_btn = button(text(theme::hud("USE COVER")).size(12).font(bold()))
         .padding([8, 16])
         .style(theme::accent_button_style())
         .on_press_maybe((!busy && p.selected.is_some()).then_some(Message::CoverPickerUse));

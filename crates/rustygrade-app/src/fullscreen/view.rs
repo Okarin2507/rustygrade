@@ -104,7 +104,7 @@ pub(super) fn content<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         ),
         container(
             column![
-                text("NOW PLAYING")
+                text(theme::hud("NOW PLAYING"))
                     .size(12)
                     .font(crate::views::bold())
                     .color(theme::with_alpha(theme::t().on_media, 0.65)),
@@ -538,7 +538,7 @@ fn body_view<'a>(app: &'a App, accent: Color, layout: FsLayout) -> Element<'a, M
         crate::motion::hover_scope_slop(
             crate::motion::HEX_HOVER,
             10.0,
-            button(icons::hex_play(app.is_playing, hex_sz))
+            button(icons::hex_play_media(app.is_playing, hex_sz))
                 .padding(0)
                 .style(fs_icon_btn_style)
                 .on_press(Message::TogglePlayPause),

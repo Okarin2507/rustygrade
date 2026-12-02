@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use iced::widget::{container, image, text};
-use iced::{Alignment, Background, Border, Color, ContentFit, Element, Length};
+use iced::{Alignment, Background, Color, ContentFit, Element, Length};
 use rustygrade_core::{Album, CollectionsData, CoverPaths, PlaylistCovers};
 
 use crate::theme;
@@ -623,11 +623,7 @@ pub fn render_cover<'a, M: 'a>(
         .align_y(Alignment::Center)
         .style(move |_theme| container::Style {
             background: Some(Background::Color(theme::t().raised)),
-            border: Border {
-                color: theme::t().line,
-                width: 1.0,
-                radius: radius.into(),
-            },
+            border: theme::surface_border(theme::t().line, radius),
             ..Default::default()
         })
         .into()

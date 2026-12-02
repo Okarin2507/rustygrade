@@ -91,7 +91,7 @@ pub fn detail_page<'a>(
             container(
                 column![
                     icons::icon("image", 32.0, theme::t().on_media),
-                    text("CHANGE_IMG").size(12).font(bold()).color(theme::t().on_media),
+                    text(theme::hud("CHANGE_IMG")).size(12).font(bold()).color(theme::t().on_media),
                 ]
                 .spacing(8)
                 .align_x(Alignment::Center),
@@ -407,14 +407,14 @@ pub fn detail_page<'a>(
     }
     head_cols = head_cols
         .push(
-            text("OPERATION_LOG")
+            text(theme::hud("OPERATION_LOG"))
                 .size(10)
                 .color(theme::t().text_mute)
                 .width(Length::Fill),
         )
         .push(space::horizontal().width(58))
         .push(
-            container(text("DURATION").size(10).color(theme::t().text_mute))
+            container(text(theme::hud("DURATION")).size(10).color(theme::t().text_mute))
                 .width(76)
                 .align_x(Alignment::Center),
         );

@@ -309,7 +309,7 @@ pub fn deleting_overlay(turn: f32) -> Element<'static, Message> {
     }
     let content = column![
         Canvas::new(GoldRing(turn)).width(48).height(48),
-        text("DELETING_DATA...").size(12).color(theme::t().active),
+        text(theme::hud("DELETING_DATA...")).size(12).color(theme::t().active),
     ]
     .spacing(16)
     .align_x(Alignment::Center);
@@ -353,7 +353,7 @@ pub fn background_prompt(remember: bool) -> Element<'static, Message> {
                 },
                 ..Default::default()
             }),
-            text("REMEMBER MY CHOICE").size(11).color(if remember {
+            text(theme::hud("REMEMBER MY CHOICE")).size(11).color(if remember {
                 theme::t().text
             } else {
                 theme::t().text_dim
@@ -396,7 +396,7 @@ pub fn background_prompt(remember: bool) -> Element<'static, Message> {
 /// NEW_PLAYLIST_ENTRY: asks for the name of a new playlist.
 pub fn create_playlist_modal<'a>(app: &'a App) -> Element<'a, Message> {
     let body = container(
-        text_input("ENTER_DESIGNATION...", &app.new_playlist_name)
+        text_input(&theme::hud("ENTER_DESIGNATION..."), &app.new_playlist_name)
             .id(app.create_input_id.clone())
             .on_input(Message::NewPlaylistNameChanged)
             .on_submit(Message::CreatePlaylist)
@@ -423,7 +423,7 @@ pub fn create_playlist_modal<'a>(app: &'a App) -> Element<'a, Message> {
     .into();
     let footer = row![
         space::horizontal(),
-        button(text("CANCEL").size(10).font(bold()).color(theme::t().text_dim))
+        button(text(theme::hud("CANCEL")).size(10).font(bold()).color(theme::t().text_dim))
             .padding([8, 16])
             .style(theme::bare_button_style())
             .on_press(Message::ToggleCreatePlaylist(false)),
