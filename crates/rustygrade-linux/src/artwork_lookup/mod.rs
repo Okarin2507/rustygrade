@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use thiserror::Error;
 
+mod artist;
 pub mod cache;
 mod deezer;
 mod discogs;
@@ -13,6 +14,7 @@ mod musicbrainz;
 pub mod normalize;
 mod scoring;
 
+pub use artist::{ArtistPicture, ArtistSources, THEAUDIODB_FREE_KEY, fanart_builtin_key};
 pub use cache::{ArtworkCache, CacheLookup};
 pub use discogs::strip_discogs_disambig;
 pub use normalize::{
@@ -82,7 +84,7 @@ impl Default for ArtworkProviders {
     }
 }
 
-fn sanitize_token(raw: &str) -> String {
+pub(crate) fn sanitize_token(raw: &str) -> String {
     raw.chars()
         .filter(|c| !c.is_control())
         .collect::<String>()
@@ -190,19 +192,6 @@ pub struct CoverCandidate {
     pub best: bool,
 }
 
-/// The result of [`OnlineArtworkResolver::fetch_artist_picture`].
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ArtistPicture {
-    /// The downloaded picture, as served (not yet decoded).
-    Found(Vec<u8>),
-    /// The service answered and has no picture of this artist.
-    NotFound,
-    /// No enabled service serves artist pictures (Deezer is off in settings).
-    Unavailable,
-    /// Network trouble, rate limiting or cancellation: worth asking again later.
-    Transient,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FetchCoverError {
     #[error("No matching cover found.")]
@@ -225,7 +214,11 @@ pub struct OnlineArtworkResolver {
     pub(super) image_agent: ureq::Agent,
     pub(super) mb_last_call: Mutex<Option<Instant>>,
     pub(super) discogs_last_call: Mutex<Option<Instant>>,
+    pub(super) netease_last_call: Mutex<Option<Instant>>,
+    pub(super) audiodb_last_call: Mutex<Option<Instant>>,
+    pub(super) fanart_last_call: Mutex<Option<Instant>>,
     providers: RwLock<ArtworkProviders>,
+    artist_sources: RwLock<ArtistSources>,
 }
 
 /// The process-wide resolver: Discord RPC and the tag editor share it, so the MusicBrainz
@@ -263,7 +256,11 @@ impl OnlineArtworkResolver {
             image_agent: image_config.new_agent(),
             mb_last_call: Mutex::new(None),
             discogs_last_call: Mutex::new(None),
+            netease_last_call: Mutex::new(None),
+            audiodb_last_call: Mutex::new(None),
+            fanart_last_call: Mutex::new(None),
             providers: RwLock::new(ArtworkProviders::default()),
+            artist_sources: RwLock::new(ArtistSources::default()),
         }
     }
 
@@ -272,49 +269,22 @@ impl OnlineArtworkResolver {
         *guard = providers;
     }
 
+    pub fn set_artist_sources(&self, sources: ArtistSources) {
+        *self.artist_sources.write().unwrap_or_else(|p| p.into_inner()) = sources;
+    }
+
+    pub fn artist_sources(&self) -> ArtistSources {
+        self.artist_sources
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
     pub fn providers(&self) -> ArtworkProviders {
         self.providers
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .clone()
-    }
-}
-
-impl OnlineArtworkResolver {
-    /// Downloads a picture of `artist` from Deezer (the only enabled-by-default service that
-    /// has artist pictures). Asks for the whole credit, then for its first name when it is a
-    /// `feat.`/`;`/` / ` list. Blocking.
-    pub fn fetch_artist_picture(&self, artist: &str, cancel: &AtomicBool) -> ArtistPicture {
-        if !self.providers().deezer {
-            return ArtistPicture::Unavailable;
-        }
-        let name = collapse_spaces(artist);
-        if is_generic_artist(&name) {
-            return ArtistPicture::NotFound;
-        }
-        let primary = primary_artist(&name);
-        let mut names = vec![name.as_str()];
-        // "Various Artists feat. X" must not fetch a picture of "Various Artists".
-        if !primary.is_empty() && primary != name && !is_generic_artist(primary) {
-            names.push(primary);
-        }
-        for n in names {
-            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
-                return ArtistPicture::Transient;
-            }
-            match self.deezer_artist_picture_urls(n, cancel) {
-                Ok(Some(urls)) => {
-                    return match self.download_first(&urls, cancel) {
-                        Ok(bytes) => ArtistPicture::Found(bytes),
-                        Err(FetchCoverError::NotFound) => ArtistPicture::NotFound,
-                        Err(_) => ArtistPicture::Transient,
-                    };
-                }
-                Ok(None) => {}
-                Err(_) => return ArtistPicture::Transient,
-            }
-        }
-        ArtistPicture::NotFound
     }
 }
 

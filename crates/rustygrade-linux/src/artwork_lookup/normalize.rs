@@ -9,6 +9,10 @@ const ALLOWED_ARTWORK_HOSTS: &[&str] = &[
     "archive.org",
     "dzcdn.net",
     "discogs.com",
+    // Artist pictures only.
+    "music.126.net",
+    "theaudiodb.com",
+    "fanart.tv",
 ];
 
 const SINGLE_WORD_EDITION_KEYWORDS: &[&str] = &[

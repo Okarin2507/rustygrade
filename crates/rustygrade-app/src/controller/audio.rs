@@ -238,7 +238,7 @@ impl Coordinator {
             self.save_settings_async();
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
         }
         self.recover_pinned_default_sink().await;
         let target = self.settings.audio_device.clone();
@@ -394,7 +394,7 @@ impl Coordinator {
                 self.save_settings_async();
                 let _ = self
                     .ui_tx
-                    .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                    .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             }
             self.emit_direct_status();
             return true;
@@ -517,7 +517,7 @@ impl Coordinator {
             self.save_settings_async();
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
         }
 
         // The app volume keeps its meaning (same cubic curve as mpv in shared mode); ReplayGain
@@ -731,7 +731,7 @@ impl Coordinator {
             if !self.enter_direct_mode(&device, true, true).await {
                 let _ = self
                     .ui_tx
-                    .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                    .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
                 self.emit_direct_status();
                 return;
             }
@@ -745,7 +745,7 @@ impl Coordinator {
         self.save_settings_async();
         let _ = self
             .ui_tx
-            .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+            .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
         self.output_override = None;
         self.output_retries = 0;
         self.current_vol = self.shared_vol;
@@ -1016,7 +1016,7 @@ impl Coordinator {
         if self.direct_card.is_some() {
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             return;
         }
         self.settings.eq_enabled = enabled;
@@ -1032,7 +1032,7 @@ impl Coordinator {
         if self.direct_card.is_some() {
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             return;
         }
         let clean = profile.sanitized();
@@ -1054,7 +1054,7 @@ impl Coordinator {
         if emit_settings {
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
         }
     }
 
@@ -1082,7 +1082,7 @@ impl Coordinator {
         self.save_settings_async();
         let _ = self
             .ui_tx
-            .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+            .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
         self.notice(
             NoticeKind::Success,
             format!("PEQ_SAVED // {}", clean.name.to_uppercase()),
@@ -1102,7 +1102,7 @@ impl Coordinator {
             self.save_settings_async();
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             self.notice(
                 NoticeKind::Info,
                 format!("PEQ_DELETED // {}", name.to_uppercase()),
@@ -1137,7 +1137,7 @@ impl Coordinator {
                 self.save_settings_async();
                 let _ = self
                     .ui_tx
-                    .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                    .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
                 let skipped_note = if skipped > 0 {
                     format!(", {skipped} UNSUPPORTED SKIPPED")
                 } else {
@@ -1185,7 +1185,7 @@ impl Coordinator {
             // Mixerless DAC: there is no hardware control to apply ReplayGain on.
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             return;
         }
         self.settings.replay_gain = MpvEngine::normalize_replay_gain(&mode).to_owned();
@@ -1203,7 +1203,7 @@ impl Coordinator {
         self.settings_dirty_since = Some(Instant::now());
         let _ = self
             .ui_tx
-            .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+            .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
     }
 
     pub(super) async fn handle_pw_bridge_event(&mut self, evt: BridgeEvent) {

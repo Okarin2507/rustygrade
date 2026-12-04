@@ -11,6 +11,8 @@ use rustygrade_linux::{
 };
 
 use super::{App, Message};
+use crate::artist_art::{ArtistKey, ArtistSource};
+use rustygrade_linux::artwork_lookup::ArtistSources;
 use crate::context_menu;
 use crate::controller::{ControllerCommand, NoticeKind};
 use crate::motion;
@@ -655,9 +657,6 @@ impl App {
             }
             Message::ToggleArtworkDeezer(v) => {
                 self.settings.artwork_deezer = v;
-                if v {
-                    self.artist_art.retry_failed();
-                }
                 self.sync_artwork_providers();
                 self.push_settings();
                 Task::none()
@@ -674,24 +673,42 @@ impl App {
                 self.push_settings();
                 Task::none()
             }
+            Message::ToggleArtistSource(source, v) => {
+                let s = &mut self.settings;
+                *match source {
+                    ArtistSource::Deezer => &mut s.artist_deezer,
+                    ArtistSource::Netease => &mut s.artist_netease,
+                    ArtistSource::TheAudioDb => &mut s.artist_theaudiodb,
+                    ArtistSource::Fanart => &mut s.artist_fanart,
+                    ArtistSource::Discogs => &mut s.artist_discogs,
+                } = v;
+                if v {
+                    self.artist_art.retry_failed();
+                }
+                self.push_settings();
+                self.apply_artist_sources()
+            }
+            Message::ArtistKeyChanged(field, v) => {
+                match field {
+                    ArtistKey::TheAudioDb => self.settings.theaudiodb_key = v,
+                    ArtistKey::Fanart => self.settings.fanart_key = v,
+                }
+                self.artwork_keys_typed()
+            }
             Message::DiscogsTokenChanged(v) => {
                 self.settings.discogs_token = v;
-                self.discogs_token_dirty = true;
-                self.discogs_token_gen = self.discogs_token_gen.wrapping_add(1);
-                let seq = self.discogs_token_gen;
-                Task::perform(tokio::time::sleep(Duration::from_millis(400)), move |_| {
-                    Message::DiscogsTokenCommit(seq)
-                })
+                self.artwork_keys_typed()
             }
-            Message::DiscogsTokenCommit(seq) => {
-                if self.discogs_token_dirty && (seq == 0 || seq == self.discogs_token_gen) {
+            Message::ArtworkKeysCommit(seq) => {
+                if self.artwork_keys_dirty && (seq == 0 || seq == self.artwork_keys_gen) {
                     self.sync_artwork_providers();
                     self.push_settings();
+                    return self.apply_artist_sources();
                 }
                 Task::none()
             }
-            Message::ToggleDiscogsTokenVisible => {
-                self.discogs_token_visible = !self.discogs_token_visible;
+            Message::ToggleArtworkKeysVisible => {
+                self.artwork_keys_visible = !self.artwork_keys_visible;
                 Task::none()
             }
             Message::ToggleWatchFolders(v) => {
@@ -807,16 +824,27 @@ impl App {
     }
 
     pub(super) fn sync_artwork_providers(&self) {
-        rustygrade_linux::artwork_lookup::shared_resolver()
-            .set_providers(ArtworkProviders::from_settings(&self.settings));
+        let resolver = rustygrade_linux::artwork_lookup::shared_resolver();
+        resolver.set_providers(ArtworkProviders::from_settings(&self.settings));
+        resolver.set_artist_sources(ArtistSources::from_settings(&self.settings));
+    }
+
+    /// A key or token was typed: saved and applied once typing stops for 400 ms (or on Enter).
+    fn artwork_keys_typed(&mut self) -> Task<Message> {
+        self.artwork_keys_dirty = true;
+        self.artwork_keys_gen = self.artwork_keys_gen.wrapping_add(1);
+        let seq = self.artwork_keys_gen;
+        Task::perform(tokio::time::sleep(Duration::from_millis(400)), move |_| {
+            Message::ArtworkKeysCommit(seq)
+        })
     }
 
     pub(super) fn push_settings(&mut self) {
         self.mini_pos_dirty = false;
-        self.discogs_token_dirty = false;
+        self.artwork_keys_dirty = false;
         let _ = self
             .cmd_tx
-            .send(ControllerCommand::UpdateSettings(self.settings.clone()));
+            .send(ControllerCommand::UpdateSettings(Box::new(self.settings.clone())));
     }
 
     fn mark_peq_custom_if_builtin(&mut self) {

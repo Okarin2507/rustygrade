@@ -6,6 +6,7 @@ mod lyrics_batch;
 mod mini_player;
 mod player_bar;
 mod settings;
+pub use settings::SETTINGS_SCROLL;
 mod shortcuts;
 mod smart_modal;
 mod tag_editor;

@@ -375,7 +375,7 @@ impl App {
             return Task::none();
         }
         self.shutting_down = true;
-        if self.mini_pos_dirty || self.discogs_token_dirty {
+        if self.mini_pos_dirty || self.artwork_keys_dirty {
             self.push_settings();
         }
         let _ = self.cmd_tx.send(ControllerCommand::Shutdown);

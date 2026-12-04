@@ -224,6 +224,9 @@ pub async fn run_coordinator(
 
     let artwork_providers = ArtworkProviders::from_settings(&startup.settings);
     rustygrade_linux::artwork_lookup::shared_resolver().set_providers(artwork_providers.clone());
+    rustygrade_linux::artwork_lookup::shared_resolver().set_artist_sources(
+        rustygrade_linux::artwork_lookup::ArtistSources::from_settings(&startup.settings),
+    );
 
     let (discord_rpc, discord_status_rx) = if startup.settings.enable_discord_rpc {
         let (tx, rx) = mpsc::unbounded_channel();
@@ -602,7 +605,7 @@ impl Coordinator {
             ControllerCommand::ToggleMute => self.apply_mute(!self.current_muted, true),
             ControllerCommand::SelectAudioDevice(dev) => self.switch_output_device(dev).await,
             ControllerCommand::RefreshDevices => self.refresh_devices().await,
-            ControllerCommand::UpdateSettings(next) => self.apply_updated_settings(next).await,
+            ControllerCommand::UpdateSettings(next) => self.apply_updated_settings(*next).await,
             ControllerCommand::SetEqEnabled(enabled) => self.set_eq_enabled(enabled).await,
             ControllerCommand::ApplyPeqProfile {
                 profile,
@@ -688,7 +691,7 @@ impl Coordinator {
                 self.save_settings_async();
                 let _ = self
                     .ui_tx
-                    .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                    .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
                 self.sync_folder_watcher().await;
             }
             ControllerCommand::RescanLibrary => self.rescan_library(),
@@ -845,7 +848,7 @@ async fn run_signal_shutdown(
     let flush_deadline = tokio::time::Instant::now() + Duration::from_millis(250);
     while let Ok(Some(cmd)) = tokio::time::timeout_at(flush_deadline, cmd_rx.recv()).await {
         match cmd {
-            ControllerCommand::UpdateSettings(next) => coord.apply_updated_settings(next).await,
+            ControllerCommand::UpdateSettings(next) => coord.apply_updated_settings(*next).await,
             ControllerCommand::Shutdown => break,
             _ => {}
         }

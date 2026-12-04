@@ -12,7 +12,11 @@ use super::bold;
 use super::widgets::{orbit_section, orbit_tooltip, orbit_tooltip_verbatim};
 use crate::motion::button;
 use crate::smooth_scroll::smooth;
+use crate::artist_art::{ArtistKey, ArtistSource};
 use crate::{App, BridgeOption, DisplayOption, GpuOption, Message, theme};
+
+/// Id of the settings page's scrollable (the `settingsmid` screenshot step scrolls it).
+pub const SETTINGS_SCROLL: &str = "settings-page";
 
 const GPU_OPTS: [GpuOption; 2] = [GpuOption(GpuPreference::Igpu), GpuOption(GpuPreference::Dgpu)];
 
@@ -198,6 +202,177 @@ fn setting_row<'a>(
         .spacing(12)
         .align_y(Alignment::Center)
         .into()
+}
+
+/// A secret typed into settings, with a SHOW/HIDE button (shared by every key field).
+fn key_row<'a>(
+    app: &'a App,
+    label: &'a str,
+    description: &'a str,
+    placeholder: &str,
+    value: &'a str,
+    on_input: impl Fn(String) -> Message + 'a,
+) -> Element<'a, Message> {
+    let shown = app.artwork_keys_visible;
+    setting_row(
+        label,
+        description,
+        theme::t().positive,
+        row![
+            text_input(&theme::hud(placeholder), value)
+                .secure(!shown)
+                .size(12)
+                .padding([6, 10])
+                .width(Length::Fixed(280.0))
+                .style(theme::input_style)
+                .on_input(on_input)
+                .on_submit(Message::ArtworkKeysCommit(0)),
+            button(
+                text(theme::hud(if shown { "HIDE" } else { "SHOW" }))
+                    .size(theme::t().pick(10.0, 12.0))
+                    .font(bold()),
+            )
+            .padding(Padding {
+                top: 7.0,
+                right: 10.0,
+                bottom: 6.0,
+                left: 10.0,
+            })
+            .style(theme::ghost_button_style(shown))
+            .on_press(Message::ToggleArtworkKeysVisible),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center)
+        .into(),
+    )
+}
+
+fn discogs_token_row(app: &App) -> Element<'_, Message> {
+    key_row(
+        app,
+        "DISCOGS TOKEN",
+        "Personal Access Token from Discogs Settings > Developers. Stored in native-settings.json and sent only to api.discogs.com.",
+        "PERSONAL ACCESS TOKEN...",
+        &app.settings.discogs_token,
+        Message::DiscogsTokenChanged,
+    )
+}
+
+/// A service toggle whose tooltip tells whether it is ready (`None`: no key needed).
+fn source_toggle<'a>(
+    label: &'a str,
+    description: &'a str,
+    on: bool,
+    source: ArtistSource,
+    status: Option<(&str, Color)>,
+) -> Element<'a, Message> {
+    let toggle = toggler(on)
+        .style(theme::toggler_style)
+        .on_toggle(move |v| Message::ToggleArtistSource(source, v));
+    let control: Element<'a, Message> = match status {
+        Some((state, color)) => orbit_tooltip(
+            toggle,
+            format!("{label} // {state}"),
+            color,
+            tooltip::Position::Top,
+        ),
+        None => toggle.into(),
+    };
+    setting_row(label, description, theme::t().positive, control)
+}
+
+/// Settings > Artist pictures: the services the Artists tab asks, in the order it asks them.
+fn artist_pictures_section(app: &App) -> Element<'_, Message> {
+    let s = &app.settings;
+    let off = ("OFF", theme::t().text_mute);
+    let needs = |on: bool, has: bool, what: &'static str| {
+        if !on {
+            off
+        } else if has {
+            ("READY", theme::t().positive)
+        } else {
+            (what, theme::t().caution)
+        }
+    };
+    let sources = rustygrade_linux::artwork_lookup::ArtistSources::from_settings(s);
+    let audiodb = if !s.artist_theaudiodb {
+        off
+    } else if sources.theaudiodb_own_key() {
+        ("OWN KEY", theme::t().positive)
+    } else {
+        ("FREE SHARED KEY", theme::t().positive)
+    };
+    let built_in = rustygrade_linux::artwork_lookup::fanart_builtin_key();
+    let personal = sources.fanart_has_personal_key();
+    let fanart = if s.artist_fanart && built_in {
+        let state = if personal { "BUILT-IN + PERSONAL KEY" } else { "BUILT-IN KEY" };
+        (state, theme::t().positive)
+    } else {
+        needs(s.artist_fanart, sources.fanart_ready(), "KEY REQUIRED")
+    };
+    let discogs = needs(s.artist_discogs, sources.discogs_ready(), "TOKEN REQUIRED");
+    let mut rows = column![
+        source_toggle(
+            "DEEZER",
+            "Asked first. Good for international and romaji names (no API key required).",
+            s.artist_deezer,
+            ArtistSource::Deezer,
+            None,
+        ),
+        source_toggle(
+            "NETEASE",
+            "NetEase Cloud Music. Knows Japanese, Chinese and Korean artists by their own names and romaji aliases: J-pop, anime and game soundtracks, seiyuu (no API key required).",
+            s.artist_netease,
+            ArtistSource::Netease,
+            None,
+        ),
+        source_toggle(
+            "THEAUDIODB",
+            "Community artist photos, with MusicBrainz ids that fanart.tv uses. Works with the free shared key (30 lookups a minute); a key of your own is optional.",
+            s.artist_theaudiodb,
+            ArtistSource::TheAudioDb,
+            Some(audiodb),
+        ),
+    ]
+    .spacing(12);
+    if s.artist_theaudiodb {
+        rows = rows.push(key_row(
+            app,
+            "THEAUDIODB KEY",
+            "Optional key from theaudiodb.com (supporters). Empty uses the free shared key. Sent only to theaudiodb.com.",
+            "OPTIONAL — EMPTY USES THE FREE KEY",
+            &s.theaudiodb_key,
+            |v| Message::ArtistKeyChanged(ArtistKey::TheAudioDb, v),
+        ));
+    }
+    rows = rows.push(source_toggle(
+        "FANART.TV",
+        "Curated artist thumbs, the best for well-known artists. Official builds carry Rustygrade's project key; a free personal key (fanart.tv > Profile > API Key) is optional there, and needed in builds without one.",
+        s.artist_fanart,
+        ArtistSource::Fanart,
+        Some(fanart),
+    ));
+    if s.artist_fanart {
+        rows = rows.push(key_row(
+            app,
+            "FANART.TV PERSONAL KEY",
+            "Your own API key from fanart.tv: with it, new images show up sooner. Stored in native-settings.json and sent only to webservice.fanart.tv.",
+            if built_in { "OPTIONAL — PERSONAL API KEY" } else { "PERSONAL API KEY..." },
+            &s.fanart_key,
+            |v| Message::ArtistKeyChanged(ArtistKey::Fanart, v),
+        ));
+    }
+    rows = rows.push(source_toggle(
+        "DISCOGS",
+        "Artist photos from Discogs, strong on OST composers and indie labels. Uses the Discogs token of the album artwork settings.",
+        s.artist_discogs,
+        ArtistSource::Discogs,
+        Some(discogs),
+    ));
+    if s.artist_discogs && !s.artwork_discogs {
+        rows = rows.push(discogs_token_row(app));
+    }
+    orbit_section("ARTIST_PICTURES", theme::t().positive, rows.into())
 }
 
 pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
@@ -511,7 +686,9 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
     ));
     let audio_sys = orbit_section("AUDIO_&_SYSTEM", theme::t().warm, audio_rows.into());
 
-    let discogs_has_token = !app.settings.discogs_token.trim().is_empty();
+    let discogs_has_token =
+        rustygrade_linux::artwork_lookup::ArtworkProviders::from_settings(&app.settings)
+            .discogs_ready();
     let (discogs_label, discogs_color) = if !app.settings.artwork_discogs {
         ("OFF", theme::t().text_mute)
     } else if discogs_has_token {
@@ -563,39 +740,10 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
     ]
     .spacing(12);
     if app.settings.artwork_discogs {
-        artwork_rows = artwork_rows.push(setting_row(
-            "DISCOGS TOKEN",
-            "Personal Access Token from Discogs Settings > Developers. Stored in native-settings.json and sent only to api.discogs.com.",
-            theme::t().positive,
-            row![
-                text_input(&theme::hud("PERSONAL ACCESS TOKEN..."), &app.settings.discogs_token)
-                    .secure(!app.discogs_token_visible)
-                    .size(12)
-                    .padding([6, 10])
-                    .width(Length::Fixed(280.0))
-                    .style(theme::input_style)
-                    .on_input(Message::DiscogsTokenChanged)
-                    .on_submit(Message::DiscogsTokenCommit(0)),
-                button(
-                    text(theme::hud(if app.discogs_token_visible { "HIDE" } else { "SHOW" }))
-                        .size(theme::t().pick(10.0, 12.0))
-                        .font(bold()),
-                )
-                .padding(Padding {
-                    top: 7.0,
-                    right: 10.0,
-                    bottom: 6.0,
-                    left: 10.0,
-                })
-                .style(theme::ghost_button_style(app.discogs_token_visible))
-                .on_press(Message::ToggleDiscogsTokenVisible),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center)
-            .into(),
-        ));
+        artwork_rows = artwork_rows.push(discogs_token_row(app));
     }
     let artwork_apis = orbit_section("ONLINE_ARTWORK_APIS", theme::t().positive, artwork_rows.into());
+    let artist_pictures = artist_pictures_section(app);
 
     let rg_scanning = app.scan.as_ref().is_some_and(|s| s.phase == "replaygain");
     let rg_btn_label = if rg_scanning {
@@ -771,12 +919,14 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                 graphics,
                 audio_sys,
                 artwork_apis,
+                artist_pictures,
                 library,
                 playlists_backup,
             ]
             .spacing(16)
             .padding(Padding::ZERO.right(10.0)),
         )
+        .id(iced::widget::Id::new(SETTINGS_SCROLL))
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::scroll_style),

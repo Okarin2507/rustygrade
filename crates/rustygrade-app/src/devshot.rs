@@ -91,6 +91,10 @@ impl App {
                 iced::widget::Id::new(crate::peq_ui::EQ_PAGE_SCROLL),
                 iced::widget::scrollable::RelativeOffset { x: Some(0.0), y: Some(1.0) },
             )),
+            "settingsmid" => tasks.push(iced::widget::operation::snap_to(
+                iced::widget::Id::new(crate::views::SETTINGS_SCROLL),
+                iced::widget::scrollable::RelativeOffset { x: Some(0.0), y: Some(0.8) },
+            )),
             "general" => go(Message::SetSettingsSection(crate::SettingsSection::General)),
             "settings" => go(Message::SelectTab(Tab::Settings)),
             "favorites" => go(Message::OpenFavorites),

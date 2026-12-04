@@ -97,7 +97,7 @@ pub enum ControllerCommand {
     ToggleMute,
     SelectAudioDevice(String),
     RefreshDevices,
-    UpdateSettings(AppSettings),
+    UpdateSettings(Box<AppSettings>),
     SetEqEnabled(bool),
     ApplyPeqProfile {
         profile: PeqProfile,
@@ -262,7 +262,7 @@ pub enum ControllerEvent {
     SystemColorScheme {
         dark: bool,
     },
-    SettingsSaved(AppSettings),
+    SettingsSaved(Box<AppSettings>),
     Notice {
         kind: NoticeKind,
         text: String,

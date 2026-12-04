@@ -188,13 +188,16 @@ impl App {
             }
             ControllerEvent::SettingsSaved(s) => {
                 let (mini_x, mini_y) = (self.settings.mini_x, self.settings.mini_y);
-                let discogs_token = if self.discogs_token_dirty {
-                    Some(self.settings.discogs_token.clone())
-                } else {
-                    None
-                };
+                // Keys typed but not yet saved win over the echo of an older save.
+                let keys = self.artwork_keys_dirty.then(|| {
+                    (
+                        self.settings.discogs_token.clone(),
+                        self.settings.theaudiodb_key.clone(),
+                        self.settings.fanart_key.clone(),
+                    )
+                });
                 let peq_changed = self.settings.peq_profile != s.peq_profile;
-                self.settings = s;
+                self.settings = *s;
                 if peq_changed {
                     self.peq_ui.sync_from_profile(&self.settings.peq_profile);
                 }
@@ -202,12 +205,20 @@ impl App {
                     self.settings.mini_x = mini_x;
                     self.settings.mini_y = mini_y;
                 }
-                if let Some(tok) = discogs_token {
-                    self.settings.discogs_token = tok;
+                if let Some((discogs, audiodb, fanart)) = keys {
+                    self.settings.discogs_token = discogs;
+                    self.settings.theaudiodb_key = audiodb;
+                    self.settings.fanart_key = fanart;
                 }
-                self.sync_artwork_providers();
                 self.refresh_theme();
-                return self.sync_animations();
+                // A key still being typed is applied by its commit, not by an unrelated save.
+                let artists = if self.artwork_keys_dirty {
+                    Task::none()
+                } else {
+                    self.sync_artwork_providers();
+                    self.apply_artist_sources()
+                };
+                return Task::batch([artists, self.sync_animations()]);
             }
             ControllerEvent::Notice { kind, text } => {
                 return self.toasts.push(kind, text);

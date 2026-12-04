@@ -58,7 +58,12 @@ jobs:
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo clippy --workspace --all-targets --locked --no-default-features -- -D warnings
 
+      # The fanart.tv project key is a repository secret, baked into the release binary
+      # (`option_env!` in artwork_lookup/artist.rs). Without it the build still works: users
+      # then enter a personal key.
       - name: Release build
+        env:
+          RUSTYGRADE_FANART_KEY: ${{ secrets.FANART_KEY }}
         run: cargo build --release --locked -p rustygrade-app
 
       - name: Package

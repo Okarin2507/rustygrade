@@ -8,19 +8,22 @@
 //!    also when `misses.json` is first read.
 //! 2. Those without a picture, and without a recent miss, go into a shared queue in card order,
 //!    with an opened artist page first and the cards on screen moved ahead as the grid scrolls.
-//! 3. Up to [`WORKERS`] background streams take artists off the queue, ask Deezer
-//!    ([`OnlineArtworkResolver::fetch_artist_picture`]), save the picture, and report each
+//! 3. Up to [`WORKERS`] background streams take artists off the queue, ask the services enabled
+//!    in Settings > Artist pictures in turn (`OnlineArtworkResolver::fetch_artist_picture`:
+//!    Deezer, NetEase, TheAudioDB, fanart.tv, Discogs), save the picture, and report each
 //!    result, so cards switch from their album cover to the picture one by one.
 //!
 //! An artist without a picture is written to `misses.json` (retried after 30 days). Network
-//! errors are not: the artist waits in `retry` until the Artists chip is clicked again or Deezer
-//! is turned back on (a library change alone doesn't retry, so an offline machine isn't asked
-//! again on every rescan). Three errors in a row (offline, rate limited) stop the queue the same
-//! way. With Deezer turned off in settings, nothing is fetched and saved pictures still show.
+//! errors are not: the artist waits in `retry` until the Artists chip is clicked again or a
+//! service is turned back on (a library change alone doesn't retry, so an offline machine isn't
+//! asked again on every rescan). Three errors in a row (offline, rate limited) stop the queue the
+//! same way. Turning a service on or entering a key forgets the misses, so artists the earlier
+//! services had nothing for are asked again. With every service off, nothing is fetched and
+//! saved pictures still show.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use iced::Task;
@@ -30,20 +33,38 @@ use rustygrade_core::artist_images::{
     ArtistImageMisses, artist_image_path, save_artist_image,
 };
 use rustygrade_linux::artwork_lookup::{
-    ArtistPicture, is_generic_artist, now_unix_u64, shared_resolver,
+    ArtistPicture, ArtistSources, is_generic_artist, now_unix_u64, shared_resolver,
 };
 
 use crate::library_view::artist_key;
 use crate::pages::{GridArea, visible_card_range};
 use crate::{App, LibraryMode, Message, Tab};
 
-/// Background fetch streams running at once (Deezer allows 50 requests per 5 s).
+/// Background fetch streams running at once. Each service keeps its own request gap, so a
+/// second stream mostly overlaps one service's wait with another's download.
 const WORKERS: usize = 2;
 /// Consecutive network errors after which the queue is dropped until the tab opens again.
 const MAX_ERRORS_IN_A_ROW: usize = 3;
 
 /// One artist to look up: its key (the file name hash, the map key) and its name as shown.
 type Job = (String, String);
+
+/// A service in Settings > Artist pictures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtistSource {
+    Deezer,
+    Netease,
+    TheAudioDb,
+    Fanart,
+    Discogs,
+}
+
+/// A key field in Settings > Artist pictures (the Discogs token is shared with album artwork).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtistKey {
+    TheAudioDb,
+    Fanart,
+}
 
 #[derive(Debug, Clone)]
 pub enum ArtistArtEvent {
@@ -54,9 +75,10 @@ pub enum ArtistArtEvent {
         missing: Vec<Job>,
         misses: Option<ArtistImageMisses>,
     },
-    Fetched(String, Fetched),
-    /// A worker found the queue empty, or gave up after repeated errors.
-    WorkerDone { gave_up: bool },
+    /// One artist's result, with the [`ArtistArt::epoch`] its lookup started in.
+    Fetched(String, Fetched, u64),
+    /// A worker found the queue empty, or gave up after repeated errors in `epoch`.
+    WorkerDone { gave_up: bool, epoch: u64 },
     /// A background step with nothing to report (`misses.json` written, a panicked check).
     /// Not `Message::Noop`, which counts as a click and closes open menus.
     Idle,
@@ -71,7 +93,7 @@ pub enum Fetched {
     Missed,
     /// A network or disk error: asked again on the next retry.
     Failed,
-    /// Deezer was turned off: the worker stops at once.
+    /// Every service was turned off: the worker stops at once.
     Off,
 }
 
@@ -81,7 +103,8 @@ pub struct ArtistArt {
     paths: HashMap<String, PathBuf>,
     /// Keys checked or queued this session.
     seen: HashSet<String>,
-    /// Keys in `seen` whose lookup failed or was skipped (Deezer off), for [`Self::retry_failed`].
+    /// Keys in `seen` whose lookup failed or was skipped (all services off), for
+    /// [`Self::retry_failed`].
     retry: HashSet<String>,
     /// The whole grid was handed to `ensure_artist_art` since the last library change.
     grid_done: bool,
@@ -91,6 +114,11 @@ pub struct ArtistArt {
     saving: bool,
     queue: Arc<Mutex<VecDeque<Job>>>,
     workers: usize,
+    /// The services last applied, to tell when one is added.
+    sources: ArtistSources,
+    /// Bumped when a service is added: a miss from a lookup started before that is not
+    /// recorded (the artist is asked again with the new service).
+    epoch: Arc<AtomicU64>,
 }
 
 impl ArtistArt {
@@ -113,6 +141,26 @@ impl ArtistArt {
         for key in self.retry.drain() {
             self.seen.remove(&key);
         }
+        self.grid_done = false;
+    }
+
+    pub fn starting_with(sources: ArtistSources) -> Self {
+        Self {
+            sources,
+            ..Self::default()
+        }
+    }
+
+    /// A service was added (turned on, or given a key): every artist without a picture is
+    /// asked again, the recorded misses included. Saved pictures stay.
+    fn sources_changed(&mut self) {
+        self.epoch.fetch_add(1, Ordering::Relaxed);
+        self.misses = Some(ArtistImageMisses::default());
+        self.misses_dirty = true;
+        self.lock_queue().clear();
+        let paths = &self.paths;
+        self.seen.retain(|k| paths.contains_key(k));
+        self.retry.clear();
         self.grid_done = false;
     }
 
@@ -147,6 +195,20 @@ impl ArtistArt {
 }
 
 impl App {
+    /// Hands the artist services in settings to the resolver; when one was added, the artists
+    /// without a picture are asked again (see [`ArtistArt::sources_changed`]).
+    pub(crate) fn apply_artist_sources(&mut self) -> Task<Message> {
+        let next = ArtistSources::from_settings(&self.settings);
+        shared_resolver().set_artist_sources(next.clone());
+        let widened = next.widens(&self.artist_art.sources);
+        self.artist_art.sources = next;
+        if !widened {
+            return Task::none();
+        }
+        self.artist_art.sources_changed();
+        self.save_artist_misses()
+    }
+
     /// Whether the artist grid is what the library page shows.
     fn artist_grid_shown(&self) -> bool {
         self.active_tab == Tab::Library
@@ -274,8 +336,8 @@ impl App {
                     }
                     self.artist_art.install(key, path);
                 }
-                if !self.settings.artwork_deezer {
-                    // Looked up again once Deezer is turned back on.
+                if !self.artist_art.sources.any_ready() {
+                    // Looked up again once a service is turned back on.
                     for (key, _) in missing {
                         self.artist_art.defer(key);
                     }
@@ -294,7 +356,13 @@ impl App {
                 self.prioritize_visible_artists();
                 Task::batch([tint, self.start_artist_workers()])
             }
-            ArtistArtEvent::Fetched(key, result) => {
+            ArtistArtEvent::Fetched(key, result, epoch) => {
+                if !matches!(result, Fetched::Saved(_))
+                    && epoch != self.artist_art.epoch.load(Ordering::Relaxed)
+                {
+                    // Asked before a service was added; the re-check queues it again.
+                    return Task::none();
+                }
                 match result {
                     Fetched::Saved(path) => {
                         // The open artist page takes its tint from the new picture.
@@ -313,9 +381,9 @@ impl App {
                 }
                 Task::none()
             }
-            ArtistArtEvent::WorkerDone { gave_up } => {
+            ArtistArtEvent::WorkerDone { gave_up, epoch } => {
                 self.artist_art.workers = self.artist_art.workers.saturating_sub(1);
-                if gave_up {
+                if gave_up && epoch == self.artist_art.epoch.load(Ordering::Relaxed) {
                     let dropped: Vec<Job> = self.artist_art.lock_queue().drain(..).collect();
                     for (key, _) in dropped {
                         self.artist_art.defer(key);
@@ -362,7 +430,10 @@ impl App {
         while self.artist_art.workers < WORKERS.min(queued) {
             self.artist_art.workers += 1;
             tasks.push(Task::run(
-                fetch_worker(Arc::clone(&self.artist_art.queue)),
+                fetch_worker(
+                    Arc::clone(&self.artist_art.queue),
+                    Arc::clone(&self.artist_art.epoch),
+                ),
                 Message::ArtistArt,
             ));
         }
@@ -410,31 +481,55 @@ fn fetch_one(key: &str, name: &str) -> Fetched {
 /// Takes artists off `queue` one at a time until it is empty, reporting each one.
 fn fetch_worker(
     queue: Arc<Mutex<VecDeque<Job>>>,
+    epoch: Arc<AtomicU64>,
 ) -> impl iced::futures::Stream<Item = ArtistArtEvent> {
     iced::stream::channel(
         4,
         move |mut out: iced::futures::channel::mpsc::Sender<ArtistArtEvent>| async move {
             let mut errors = 0;
+            let mut last_epoch = epoch.load(Ordering::Relaxed);
             loop {
                 let next = queue.lock().unwrap_or_else(|p| p.into_inner()).pop_front();
                 let Some((key, name)) = next else {
-                    let _ = out.send(ArtistArtEvent::WorkerDone { gave_up: false }).await;
+                    let _ = out
+                        .send(ArtistArtEvent::WorkerDone {
+                            gave_up: false,
+                            epoch: last_epoch,
+                        })
+                        .await;
                     return;
                 };
+                let started = epoch.load(Ordering::Relaxed);
+                if started != last_epoch {
+                    errors = 0;
+                    last_epoch = started;
+                }
                 let job_key = key.clone();
                 let result = tokio::task::spawn_blocking(move || fetch_one(&job_key, &name))
                     .await
                     .unwrap_or(Fetched::Failed);
-                errors = match result {
-                    Fetched::Failed => errors + 1,
-                    Fetched::Off => MAX_ERRORS_IN_A_ROW,
-                    Fetched::Saved(_) | Fetched::Missed => 0,
-                };
-                if out.send(ArtistArtEvent::Fetched(key, result)).await.is_err() {
+                let current = epoch.load(Ordering::Relaxed);
+                if current != started {
+                    // Sources widened mid-fetch: don't let a stale failure or Off abort the new epoch.
+                    errors = 0;
+                    last_epoch = current;
+                } else {
+                    errors = match result {
+                        Fetched::Failed => errors + 1,
+                        Fetched::Off => MAX_ERRORS_IN_A_ROW,
+                        Fetched::Saved(_) | Fetched::Missed => 0,
+                    };
+                }
+                if out.send(ArtistArtEvent::Fetched(key, result, started)).await.is_err() {
                     return;
                 }
                 if errors >= MAX_ERRORS_IN_A_ROW {
-                    let _ = out.send(ArtistArtEvent::WorkerDone { gave_up: true }).await;
+                    let _ = out
+                        .send(ArtistArtEvent::WorkerDone {
+                            gave_up: true,
+                            epoch: started,
+                        })
+                        .await;
                     return;
                 }
             }

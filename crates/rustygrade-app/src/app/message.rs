@@ -12,6 +12,7 @@ use super::types::{
     ReplayGainChoice, SearchTab, SettingsSection, SmartFieldOption, SmartOpOption, SmartSortOption,
     Tab, TagField,
 };
+use crate::artist_art::{ArtistKey, ArtistSource};
 use crate::controller::{ControllerEvent, DeviceOption, PlaylistExportTarget};
 use crate::cover_fetch;
 use crate::library_view::SortField;
@@ -306,8 +307,12 @@ pub enum Message {
     ToggleArtworkMusicbrainz(bool),
     ToggleArtworkDiscogs(bool),
     DiscogsTokenChanged(String),
-    DiscogsTokenCommit(u64),
-    ToggleDiscogsTokenVisible,
+    ArtworkKeysCommit(u64),
+    ToggleArtworkKeysVisible,
+    /// Settings > Artist pictures: a service turned on or off.
+    ToggleArtistSource(ArtistSource, bool),
+    /// Settings > Artist pictures: a key typed (saved by `ArtworkKeysCommit` once typing stops).
+    ArtistKeyChanged(ArtistKey, String),
     ToggleWatchFolders(bool),
     ToggleStartupScan(bool),
     ToggleAutoReplayGain(bool),

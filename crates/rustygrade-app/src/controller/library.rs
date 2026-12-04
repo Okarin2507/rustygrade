@@ -402,7 +402,7 @@ impl Coordinator {
         self.save_settings_async();
         let _ = self
             .ui_tx
-            .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+            .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
         self.sync_folder_watcher().await;
 
         if self.rg_cancel.is_some() {
@@ -472,7 +472,7 @@ impl Coordinator {
             self.save_settings_async();
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             self.sync_folder_watcher().await;
         }
         if !to_scan.is_empty() {

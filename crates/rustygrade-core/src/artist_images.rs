@@ -1,7 +1,7 @@
 //! Artist pictures fetched online for the Artists tab, kept in `~/.rustygrade/artists`.
 //!
-//! - One `a_<sha256 prefix of the artist key>.jpg` per artist, re-encoded to at most
-//!   [`ARTIST_IMAGE_EDGE`] px. The artist key is the folded name the Artists tab opens a page
+//! - One `a_<sha256 prefix of the artist key>.jpg` per artist, cropped square (cards and the
+//!   page header are square) and re-encoded to at most [`ARTIST_IMAGE_EDGE`] px. The artist key is the folded name the Artists tab opens a page
 //!   with, so an artist keeps its picture across rescans and renames of its albums.
 //! - `misses.json` (camelCase) remembers artists no service had a picture for, so the tab does
 //!   not ask again every time it opens; they are retried after [`MISS_RETRY_SECS`].
@@ -36,14 +36,27 @@ pub fn artist_image_path(key: &str) -> PathBuf {
     artist_image_dir().join(format!("a_{}.jpg", sha256_hex_prefix(key.as_bytes())))
 }
 
-/// Decodes `bytes`, fits them within [`ARTIST_IMAGE_EDGE`], and atomically writes the JPEG to
-/// [`artist_image_path`]. Blocking.
+/// The largest square of an image: centred across, and a quarter of the way down a portrait
+/// photo rather than halfway, where the face usually is.
+fn square(img: image::DynamicImage) -> image::DynamicImage {
+    let (w, h) = (img.width(), img.height());
+    let side = w.min(h);
+    if w == h || side == 0 {
+        return img;
+    }
+    let x = (w - side) / 2;
+    let y = (h - side) / 4;
+    img.crop_imm(x, y, side, side)
+}
+
+/// Decodes `bytes`, crops them square, fits them within [`ARTIST_IMAGE_EDGE`], and atomically
+/// writes the JPEG to [`artist_image_path`]. Blocking.
 pub fn save_artist_image(key: &str, bytes: &[u8]) -> Result<PathBuf, CoverError> {
     if !ImageLimits::is_sane_bytes(bytes) {
         return Err(CoverError::InsaneImage);
     }
     let img = image::load_from_memory(bytes).map_err(|e| CoverError::Image(e.to_string()))?;
-    let jpeg = encode_capped_jpeg(&img, ARTIST_IMAGE_EDGE, 90)?;
+    let jpeg = encode_capped_jpeg(&square(img), ARTIST_IMAGE_EDGE, 90)?;
     let dest = artist_image_path(key);
     let dir = artist_image_dir();
     fs::create_dir_all(&dir)?;
@@ -111,12 +124,28 @@ mod tests {
             assert!(path.starts_with(dir.path().join("artists")));
             assert_ne!(path, artist_image_path("daft punk "));
             let img = image::open(&path).unwrap();
-            assert_eq!((img.width(), img.height()), (600, 480));
+            assert_eq!((img.width(), img.height()), (600, 600));
             // No temp file is left behind.
             let names: Vec<_> = fs::read_dir(artist_image_dir()).unwrap().collect();
             assert_eq!(names.len(), 1);
             assert!(save_artist_image("x", b"not an image").is_err());
         });
+    }
+
+    #[test]
+    fn portraits_keep_their_upper_part() {
+        let mut img = image::RgbImage::from_pixel(100, 300, image::Rgb([0, 0, 0]));
+        // A white band where the face is (rows 75..175 of a 100×300 portrait).
+        for y in 75..175 {
+            for x in 0..100 {
+                img.put_pixel(x, y, image::Rgb([255, 255, 255]));
+            }
+        }
+        let sq = square(image::DynamicImage::ImageRgb8(img));
+        assert_eq!((sq.width(), sq.height()), (100, 100));
+        assert_eq!(sq.to_rgb8().get_pixel(50, 50).0, [255, 255, 255]);
+        let wide = square(image::DynamicImage::new_rgb8(300, 100));
+        assert_eq!((wide.width(), wide.height()), (100, 100));
     }
 
     #[test]

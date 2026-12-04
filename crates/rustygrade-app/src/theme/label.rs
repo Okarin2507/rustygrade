@@ -11,7 +11,7 @@ const FIXED: &[&str] = &[
     "Hz", "ID", "iGPU", "dGPU", "iTunes", "JSON", "kbps", "kHz", "KuGou", "LRC", "LRCLIB", "LUFS", "M3U",
     "M3U8", "MP3", "MPRIS", "MusicBrainz", "NetEase", "OGG", "OST", "PCM", "PEQ", "PipeWire", "Q",
     "ReplayGain", "RPC", "rsgain", "StatusNotifier", "URL", "VSync", "WAV", "Wayland", "WMA", "X11", "ZIP", "Deezer",
-    "Discogs", "Discord", "Rustygrade", "Lonetrail", "Material",
+    "Discogs", "Discord", "Rustygrade", "Lonetrail", "Material", "TheAudioDB", "fanart", "tv",
 ];
 
 /// An all-caps HUD label as the active theme words it. Text with any lowercase letter is returned

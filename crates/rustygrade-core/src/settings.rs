@@ -113,6 +113,18 @@ pub struct AppSettings {
     pub artwork_musicbrainz: bool,
     pub artwork_discogs: bool,
     pub discogs_token: String,
+    /// Artist pictures (Artists tab): which services are asked, and the free keys some need.
+    pub artist_deezer: bool,
+    pub artist_netease: bool,
+    pub artist_theaudiodb: bool,
+    /// The user's own TheAudioDB key; empty uses the free shared one.
+    pub theaudiodb_key: String,
+    /// fanart.tv: on by default; works with the build's project key, or the user's own.
+    pub artist_fanart: bool,
+    /// The user's personal fanart.tv key (optional when the build has a project key).
+    pub fanart_key: String,
+    /// Uses `discogs_token`.
+    pub artist_discogs: bool,
 
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -158,6 +170,13 @@ impl Default for AppSettings {
             artwork_musicbrainz: true,
             artwork_discogs: false,
             discogs_token: String::new(),
+            artist_deezer: true,
+            artist_netease: true,
+            artist_theaudiodb: true,
+            theaudiodb_key: String::new(),
+            artist_fanart: true,
+            fanart_key: String::new(),
+            artist_discogs: false,
             extra: Map::new(),
         }
     }
@@ -422,6 +441,9 @@ mod tests {
             artwork_musicbrainz: false,
             artwork_discogs: true,
             discogs_token: "pat_test_123".to_owned(),
+            artist_netease: false,
+            fanart_key: "abc".to_owned(),
+            artist_discogs: true,
             ..Default::default()
         };
 
@@ -442,5 +464,8 @@ mod tests {
         assert!(!back.artwork_musicbrainz);
         assert!(back.artwork_discogs);
         assert_eq!(back.discogs_token, "pat_test_123");
+        assert!(back.artist_deezer && !back.artist_netease && back.artist_discogs);
+        assert_eq!(back.fanart_key, "abc");
+        assert!(raw.contains("\"ArtistNetease\": false") && raw.contains("\"FanartKey\""));
     }
 }

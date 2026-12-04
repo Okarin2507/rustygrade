@@ -334,7 +334,7 @@ impl Coordinator {
         if self.direct_card.is_some() {
             let _ = self
                 .ui_tx
-                .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+                .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
             return;
         }
         let normalized = if crate::popups::CROSSFADE_CHOICES.contains(&secs) {
@@ -352,7 +352,7 @@ impl Coordinator {
         self.settings_dirty_since = Some(Instant::now());
         let _ = self
             .ui_tx
-            .send(ControllerEvent::SettingsSaved(self.settings.clone()));
+            .send(ControllerEvent::SettingsSaved(Box::new(self.settings.clone())));
     }
 
     pub(super) fn cancel_crossfade_if_target_missing(&mut self) {

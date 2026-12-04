@@ -167,6 +167,10 @@ impl Coordinator {
             rustygrade_linux::artwork_lookup::shared_resolver()
                 .set_providers(next_providers.clone());
         }
+        let next_artists = rustygrade_linux::artwork_lookup::ArtistSources::from_settings(&next);
+        if rustygrade_linux::artwork_lookup::ArtistSources::from_settings(&prev) != next_artists {
+            rustygrade_linux::artwork_lookup::shared_resolver().set_artist_sources(next_artists);
+        }
 
         if prev.enable_discord_rpc != next.enable_discord_rpc {
             if next.enable_discord_rpc {
@@ -229,7 +233,7 @@ impl Coordinator {
         self.settings_dirty_since = None;
         self.save_settings_async();
         self.sync_tray_toggles().await;
-        let _ = self.ui_tx.send(ControllerEvent::SettingsSaved(next));
+        let _ = self.ui_tx.send(ControllerEvent::SettingsSaved(Box::new(next)));
     }
 
     pub(super) async fn set_mpris_position(&self, seconds: f64) {

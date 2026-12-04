@@ -468,9 +468,9 @@ pub struct App {
     /// Batch lyrics fetcher modal opened from LIBRARY_SOURCES.
     pub lyrics_batch: Option<lyrics_fetch::LyricsBatchState>,
     pub lyrics_batch_seq: u64,
-    pub discogs_token_visible: bool,
-    pub(crate) discogs_token_dirty: bool,
-    discogs_token_gen: u64,
+    pub artwork_keys_visible: bool,
+    pub(crate) artwork_keys_dirty: bool,
+    artwork_keys_gen: u64,
     pub discord_rpc_status: DiscordRpcStatus,
 }
 
@@ -671,13 +671,16 @@ impl App {
             lyric_picker: None,
             lyrics_batch: None,
             lyrics_batch_seq: 0,
-            discogs_token_visible: false,
-            discogs_token_dirty: false,
-            discogs_token_gen: 0,
+            artwork_keys_visible: false,
+            artwork_keys_dirty: false,
+            artwork_keys_gen: 0,
             discord_rpc_status: DiscordRpcStatus::Disabled,
         };
 
         state.peq_ui.sync_from_profile(&state.settings.peq_profile);
+        state.artist_art = crate::artist_art::ArtistArt::starting_with(
+            rustygrade_linux::artwork_lookup::ArtistSources::from_settings(&state.settings),
+        );
         state.sync_artwork_providers();
         motion::set_enabled(state.animations_enabled());
         (state, open_task.map(Message::WindowOpened))
@@ -898,7 +901,7 @@ impl App {
                 | Message::LibraryViewReady(..)
                 | Message::SmartCountsReady(..)
                 | Message::SmartTracksReady(..)
-                | Message::DiscogsTokenCommit(_)
+                | Message::ArtworkKeysCommit(_)
                 | Message::DetailTintReady(..)
                 | Message::FsBlurReady(..)
                 | Message::FsAnimDone(_)
@@ -1220,8 +1223,10 @@ impl App {
             | Message::ToggleArtworkMusicbrainz(_)
             | Message::ToggleArtworkDiscogs(_)
             | Message::DiscogsTokenChanged(_)
-            | Message::DiscogsTokenCommit(_)
-            | Message::ToggleDiscogsTokenVisible
+            | Message::ArtworkKeysCommit(_)
+            | Message::ToggleArtworkKeysVisible
+            | Message::ToggleArtistSource(..)
+            | Message::ArtistKeyChanged(..)
             | Message::ToggleWatchFolders(_)
             | Message::ToggleStartupScan(_)
             | Message::ToggleAutoReplayGain(_)
