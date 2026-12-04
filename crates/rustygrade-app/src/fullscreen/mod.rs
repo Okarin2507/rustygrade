@@ -62,11 +62,12 @@ impl App {
 
     /// Decodes the current track's cover off the UI thread (once per track).
     pub fn fs_refresh_backdrop(&mut self) -> Task<Message> {
-        let id = self.current_track.as_ref().map(|t| t.id.clone());
-        if self.fs_blur_tried == id {
+        // Runs after every message (animation ticks included): compare before cloning the id.
+        let id = self.current_track.as_ref().map(|t| t.id.as_str());
+        if self.fs_blur_tried.as_deref() == id {
             return Task::none();
         }
-        self.fs_blur_tried = id;
+        self.fs_blur_tried = id.map(str::to_owned);
         self.fs_blur_gen = self.fs_blur_gen.wrapping_add(1);
         let generation = self.fs_blur_gen;
         let Some(track) = &self.current_track else {
@@ -115,7 +116,7 @@ impl App {
                 .await
                 .unwrap_or((None, None))
             },
-            move |(blur, cover)| Message::FsBlurReady(generation, id.clone(), blur, cover),
+            move |(blur, cover)| Message::FsBlurReady(generation, id, blur, cover),
         )
     }
 }

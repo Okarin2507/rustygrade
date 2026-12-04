@@ -156,7 +156,7 @@ pub(super) fn content<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                     .size(12)
                     .font(crate::views::bold())
                     .color(theme::with_alpha(theme::t().on_media, 0.65)),
-                text(crate::pages::fit(&album_upper, 420.0, 15.0).into_owned())
+                text(crate::pages::fit_owned(album_upper, 420.0, 15.0))
                     .size(15)
                     .font(crate::views::bold())
                     .color(theme::t().on_media),

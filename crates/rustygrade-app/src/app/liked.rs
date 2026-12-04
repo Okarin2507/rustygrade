@@ -87,6 +87,25 @@ pub(super) fn apply_delta(set: &mut HashSet<String>, added: &[String], removed: 
 }
 
 impl App {
+    /// Whether track `id` is in any custom playlist. Memoized per collections version and track:
+    /// the player bar asks on every view, and a full scan walks every playlist's id list.
+    pub(crate) fn in_any_playlist(&self, id: &str) -> bool {
+        let version = self.collections_version;
+        if let Some((v, memo_id, hit)) = self.in_playlist_memo.borrow().as_ref()
+            && *v == version
+            && memo_id == id
+        {
+            return *hit;
+        }
+        let hit = self
+            .collections
+            .playlists
+            .iter()
+            .any(|p| p.track_ids.iter().any(|tid| tid == id));
+        *self.in_playlist_memo.borrow_mut() = Some((version, id.to_owned(), hit));
+        hit
+    }
+
     /// Reconciles `liked_set` with the new ordered `collections.liked` list without rebuilding
     /// every string. `old` is the list the set was built from.
     pub(super) fn sync_liked_set_from_lists(&mut self, old: &[String]) {

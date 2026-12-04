@@ -193,11 +193,7 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
     };
     let add_to_pl: Element<'_, Message> = match &liked_id {
         Some(id) => {
-            let in_playlist = app
-                .collections
-                .playlists
-                .iter()
-                .any(|p| p.track_ids.iter().any(|tid| tid == id));
+            let in_playlist = app.in_any_playlist(id);
             let col = if app.playlist_add_open {
                 accent
             } else if in_playlist {

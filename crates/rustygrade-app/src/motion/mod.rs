@@ -30,14 +30,18 @@ use iced::Color;
 /// Menus (flyouts, context menus) unroll from their top edge as they open.
 pub const MENU_OPEN: EnterSpec = EnterSpec::new(220, Ease::CubicOut, -6.0, Fade::Reveal);
 
-/// Fixed frame rate of every animation in the app when enabled.
-pub const FPS: u32 = rustygrade_linux::RenderTier::ANIMATION_FPS;
-/// Fixed frame spacing for 60 FPS animations.
-pub const FRAME: Duration = Duration::from_micros(1_000_000 / FPS as u64);
-/// Passive animations (playing pulse, scan spinner) only need 30 FPS; hover/reveal transitions
-/// keep 60 FPS. Halving the tick rate while idle cuts the redraw/CPU cost without changing looks.
+// Active transitions (hover, press, page, menu, reveal, edge scroll) draw on every frame the
+// display shows: they ask for the next frame (`Shell::request_redraw`), which the compositor's
+// frame callbacks (Wayland) or the VSync'd swapchain (X11) pace at the monitor's refresh rate.
+// A fixed timer would beat against it (60 FPS on 144 Hz shows frames 2 or 3 refreshes apart).
+// Their values come from elapsed time, so durations don't depend on the refresh rate.
+
+/// Long-running passive animations (playing pulse, scan spinner, coverless mini disc) are slow
+/// enough that 30 FPS looks the same and costs a fraction of the refresh rate.
 pub const FPS_PASSIVE: u32 = 30;
 pub const FRAME_PASSIVE: Duration = Duration::from_micros(1_000_000 / FPS_PASSIVE as u64);
+/// Extra time a hover scope keeps drawing after its hold, so its last frames land.
+pub const HOLD_SLACK: Duration = Duration::from_millis(34);
 
 static ENABLED: AtomicBool = AtomicBool::new(true);
 /// Windows presented so far (counted from the raw `RedrawRequested` listener).

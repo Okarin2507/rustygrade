@@ -525,11 +525,6 @@ impl PeqProfile {
         out
     }
 
-    /// Parses Equalizer APO / Squig.link / AutoEQ `.txt` text into a [`PeqProfile`].
-    pub fn parse_apo_text(text: &str, fallback_name: &str) -> Result<Self, String> {
-        Self::parse_apo_text_detailed(text, fallback_name).map(|(p, _)| p)
-    }
-
     /// Parses Equalizer APO / Squig.link / AutoEQ `.txt` text, returning `(profile, skipped_unsupported_filters)`.
     pub fn parse_apo_text_detailed(
         text: &str,
@@ -602,11 +597,6 @@ impl PeqProfile {
         Ok((profile, skipped_unsupported))
     }
 
-    /// Parses either Equalizer APO / Squig.link `.txt` or Rustygrade PEQ `.json`.
-    pub fn parse_import_bytes(bytes: &[u8], fallback_name: &str) -> Result<Self, String> {
-        Self::parse_import_bytes_detailed(bytes, fallback_name).map(|(p, _)| p)
-    }
-
     /// Parses `.txt` or `.json`, returning `(profile, skipped_unsupported_filters)`.
     pub fn parse_import_bytes_detailed(
         bytes: &[u8],
@@ -630,10 +620,6 @@ impl PeqProfile {
             return Ok((parsed.sanitized(), 0));
         }
         Self::parse_apo_text_detailed(trimmed, fallback_name)
-    }
-
-    pub fn import_file(path: &Path) -> Result<Self, String> {
-        Self::import_file_detailed(path).map(|(p, _)| p)
     }
 
     /// Bounded read of a PEQ file (safe even for FIFOs/special files), returning `(profile, skipped)`.
@@ -848,7 +834,7 @@ Filter 4: ON HSQ Fc 10000 Hz Gain -2.0 dB Q 0.71
 Filter 5: ON LPQ Fc 18000 Hz Q 0.71
 Filter 6: ON NONE
 ";
-        let profile = PeqProfile::parse_apo_text(squig, "Moondrop Blessing 3").unwrap();
+        let profile = PeqProfile::parse_apo_text_detailed(squig, "Moondrop Blessing 3").unwrap().0;
         assert_eq!(profile.name, "Moondrop Blessing 3");
         assert!(!profile.auto_preamp);
         assert!((profile.preamp + 5.4).abs() < 1e-6);
@@ -861,7 +847,7 @@ Filter 6: ON NONE
         assert_eq!(profile.bands[4].filter_type, PeqFilterType::Lp);
 
         let exported = profile.to_apo_text();
-        let reparsed = PeqProfile::parse_apo_text(&exported, "Again").unwrap();
+        let reparsed = PeqProfile::parse_apo_text_detailed(&exported, "Again").unwrap().0;
         assert_eq!(reparsed.bands.len(), profile.bands.len());
         assert!((reparsed.preamp - profile.preamp).abs() < 0.05);
         for (a, b) in profile.bands.iter().zip(&reparsed.bands) {
@@ -911,8 +897,8 @@ Filter 6: ON NONE
 
     #[test]
     fn rejects_invalid_or_graphic_eq_imports_and_handles_multibyte_and_bw_oct() {
-        assert!(PeqProfile::parse_apo_text("GraphicEQ: 25 0; 50 3", "x").is_err());
-        assert!(PeqProfile::parse_apo_text("hello world", "x").is_err());
+        assert!(PeqProfile::parse_apo_text_detailed("GraphicEQ: 25 0; 50 3", "x").is_err());
+        assert!(PeqProfile::parse_apo_text_detailed("hello world", "x").is_err());
         // Multi-byte UTF-8 on lines near byte offsets 6/7/10 must never panic.
         let txt = "ab日本語: comment\nPreamp: -2.0 dB\nFilter 1: ON PK Fc 500 Hz Gain 2.0 dB BW Oct 1.0\nFilter 2: ON BP Fc 1000 Hz Q 1.0\n";
         let (p, skipped) = PeqProfile::parse_apo_text_detailed(txt, "UTF8").unwrap();
@@ -925,7 +911,7 @@ Filter 6: ON NONE
     fn json_import_works_too() {
         let orig = PeqProfile::find_builtin("HARMAN").unwrap();
         let bytes = serde_json::to_vec(&orig).unwrap();
-        let parsed = PeqProfile::parse_import_bytes(&bytes, "fallback").unwrap();
+        let parsed = PeqProfile::parse_import_bytes_detailed(&bytes, "fallback").unwrap().0;
         assert_eq!(parsed.name, "HARMAN");
         assert_eq!(parsed.bands.len(), orig.bands.len());
     }

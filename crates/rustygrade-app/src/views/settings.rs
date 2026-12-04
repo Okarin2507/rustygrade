@@ -357,7 +357,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
             ),
             setting_row(
                 "ANIMATIONS",
-                "Runs UI animations at 60 FPS and smooth scroll glides at display VSync, or turns all animations off. They also pause on their own while the system is in Power Saver.",
+                "Runs UI animations and scroll glides at the display's refresh rate, or turns all animations off. They also pause on their own while the system is in Power Saver.",
                 theme::t().active,
                 orbit_tooltip(
                     toggler(app.settings.enable_animations)

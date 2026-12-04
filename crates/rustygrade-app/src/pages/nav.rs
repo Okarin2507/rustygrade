@@ -145,19 +145,22 @@ impl App {
 
     pub fn open_artist(&mut self, key: String) -> Task<Message> {
         let scroll = self.reset_detail_scroll();
-        let cover = self.find_artist(&key).and_then(|a| {
-            a.album_indices
-                .iter()
-                .filter_map(|&i| self.albums.get(i))
-                .find_map(|al| al.cover_thumb_path.clone().or(al.cover_full_path.clone()))
+        let cover = self.artist_art.path(&key).cloned().or_else(|| {
+            self.find_artist(&key).and_then(|a| {
+                a.album_indices
+                    .iter()
+                    .filter_map(|&i| self.albums.get(i))
+                    .find_map(|al| al.cover_thumb_path.clone().or(al.cover_full_path.clone()))
+            })
         });
         let tint = self.request_tint(format!("artist:{key}"), cover);
+        let art = self.ensure_artist_art(Some(&key), false);
         self.selected_artist = Some(key);
         self.artist_detail_open = true;
         self.library_mode = LibraryMode::Artists;
         self.album_detail_open = false;
         self.show_tab(Tab::Library);
-        batch_tasks(vec![scroll, tint])
+        batch_tasks(vec![scroll, tint, art])
     }
 
     pub fn open_playlist(&mut self, view: PlaylistView) -> Task<Message> {
@@ -206,7 +209,7 @@ impl App {
     }
 
     /// Computes a detail page's header tint color off the UI thread.
-    fn request_tint(&mut self, key: String, cover: Option<std::path::PathBuf>) -> Task<Message> {
+    pub(crate) fn request_tint(&mut self, key: String, cover: Option<std::path::PathBuf>) -> Task<Message> {
         let key = format!(
             "{key}\u{1}{}",
             cover
@@ -238,7 +241,7 @@ impl App {
                 .ok()
                 .flatten()
             },
-            move |c| Message::DetailTintReady(key.clone(), c),
+            move |c| Message::DetailTintReady(key, c),
         )
     }
 

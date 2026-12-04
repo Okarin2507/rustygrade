@@ -569,7 +569,7 @@ mod tests {
                     tracks: Some(vec![TrackDto {
                         id: Some(fp_str.clone()),
                         title: Some("Track One".to_owned()),
-                        file_path: Some(fp_str.clone()),
+                        file_path: Some(fp_str),
                         mtime: Some(1),
                         size: Some(1),
                         ..Default::default()

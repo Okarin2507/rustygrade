@@ -9,10 +9,13 @@ use super::cards::{empty_state, fit, visible_row_range};
 use super::rows::{disc_header, track_row};
 use crate::motion::button;
 use crate::covers_ui::render_cover;
-use crate::smooth_scroll::smooth;
+use crate::smooth_scroll::smooth_tracked;
 use crate::views::bold;
 use crate::app::DetailRows;
 use crate::{App, DetailItem, Message, PlaylistView, icons, motion, theme};
+
+/// Detail pages track their scroll offset in steps of this many px (`App::detail_scroll_y`).
+pub const DETAIL_SCROLL_STEP: f32 = 32.0;
 
 /// The header color of a page without a cover.
 pub const NO_COVER_TINT: Color = Color::from_rgb(
@@ -492,6 +495,8 @@ pub fn detail_page<'a>(
         DetailCtx::Playlist(PlaylistView::Custom(id)) => Some(*id),
         _ => None,
     };
+    // Only a virtualized list reads `detail_scroll_y` while it scrolls.
+    let mut virtualized = false;
     let body: Element<'a, Message> = if let Some(body) = spec.body {
         body
     } else if track_count == 0 || detail_rows.indices.is_empty() {
@@ -502,6 +507,7 @@ pub fn detail_page<'a>(
 
         const ROW_STRIDE: f32 = super::TRACK_ROW_STRIDE;
         let virtualize = detail_rows.indices.len() > 80;
+        virtualized = virtualize;
         let range = if virtualize {
             let list_scroll = (app.detail_scroll_y - 320.0).max(0.0);
             visible_row_range(
@@ -604,8 +610,7 @@ pub fn detail_page<'a>(
         .width(Length::Fill),
     )
     .style(theme::scroll_style)
-    .id(app.detail_scroll_id.clone())
-    .on_scroll(|vp| Message::DetailScrolled(vp.absolute_offset().y));
+    .id(app.detail_scroll_id.clone());
 
     container(motion::enter(
         "detail",
@@ -615,7 +620,12 @@ pub fn detail_page<'a>(
             0.0,
             motion::Fade::Cover(theme::t().surface),
         ),
-        smooth(scroll),
+        smooth_tracked(
+            scroll,
+            // A short list builds every row anyway: report only where the page came to rest.
+            if virtualized { DETAIL_SCROLL_STEP } else { f32::MAX },
+            Message::DetailScrolled,
+        ),
     ))
     .width(Length::Fill)
     .height(Length::Fill)

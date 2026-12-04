@@ -5,10 +5,9 @@ use iced::advanced::layout::Layout;
 use iced::advanced::renderer;
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget};
-use iced::window::RedrawRequest;
 use iced::{Element, Event, Point, Rectangle, mouse, window};
 
-use super::{FRAME, delegate_single_child_core, dev, enabled};
+use super::{HOLD_SLACK, delegate_single_child_core, dev, enabled};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct ScopeCtx {
@@ -61,7 +60,7 @@ pub fn hover_scope_slop<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     Element::new(HoverScope {
-        hold: hold + FRAME * 2,
+        hold: hold + HOLD_SLACK,
         slop,
         content: content.into(),
     })
@@ -155,7 +154,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for HoverScope<'_, Me
                 .is_some_and(|c| now.saturating_duration_since(c) < self.hold)
         {
             dev::log_frame(*now);
-            shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+            shell.request_redraw();
         }
         let cursor = self.content_cursor(cursor, layout.bounds());
         self.content.as_widget_mut().update(

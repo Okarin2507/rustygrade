@@ -341,13 +341,13 @@ mod tests {
 
         cache.record(
             "k::it".into(),
-            &LookupOutcome::Found(it_url.clone()),
+            &LookupOutcome::Found(it_url),
             now_unix,
             now_inst,
         );
         cache.record(
             "k::dz".into(),
-            &LookupOutcome::Found(dz_url.clone()),
+            &LookupOutcome::Found(dz_url),
             now_unix,
             now_inst,
         );

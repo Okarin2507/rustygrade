@@ -1,3 +1,4 @@
+pub mod artist_images;
 pub mod collections;
 pub mod covers;
 pub(crate) mod electron_import;

@@ -3,7 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::Value;
 
 use super::normalize::{
-    clean_album_title, normalize_https, primary_artist, validate_artwork_url, validate_download_url,
+    clean_album_title, normalize_for_match, normalize_https, primary_artist, validate_artwork_url,
+    validate_download_url,
 };
 use super::scoring::score_candidate;
 use super::{
@@ -22,6 +23,41 @@ fn deezer_cover_obj(item: &Value, entity: DeezerEntity) -> Option<&Value> {
         DeezerEntity::Album => Some(item),
         DeezerEntity::Track => item.get("album"),
     }
+}
+
+/// Picture URLs (500 px, then 1000 px) of the first artist in `results` whose name matches
+/// `name`. Only that first match counts: a less relevant namesake is more likely someone else,
+/// so when Deezer has no picture for it there is no picture.
+fn pick_deezer_artist_picture(results: &[Value], name: &str) -> Option<Vec<String>> {
+    let want = normalize_for_match(name);
+    if want.is_empty() {
+        return None;
+    }
+    let item = results.iter().find(|item| {
+        item.get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|n| normalize_for_match(n) == want)
+    })?;
+    let no_picture = item
+        .get("md5_image")
+        .and_then(Value::as_str)
+        .is_some_and(str::is_empty);
+    let mut urls = Vec::new();
+    for key in ["picture_big", "picture_xl"] {
+        let Some(raw) = item.get(key).and_then(Value::as_str) else {
+            continue;
+        };
+        let url = normalize_https(raw);
+        if no_picture || url.contains("/images/artist//") {
+            continue;
+        }
+        if let Some(valid) = validate_download_url(&url)
+            && !urls.contains(&valid)
+        {
+            urls.push(valid);
+        }
+    }
+    (!urls.is_empty()).then_some(urls)
 }
 
 fn is_deezer_placeholder(cover_obj: &Value, url: &str) -> bool {
@@ -227,6 +263,19 @@ impl OnlineArtworkResolver {
             DeezerEntity::Album => "https://api.deezer.com/search/album",
             DeezerEntity::Track => "https://api.deezer.com/search/track",
         };
+        self.deezer_search_at(endpoint, term, limit, cancel)
+    }
+
+    fn deezer_search_at(
+        &self,
+        endpoint: &str,
+        term: &str,
+        limit: usize,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Value>, FetchCoverError> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(FetchCoverError::Cancelled);
+        }
         let limit_str = limit.to_string();
         let mut resp = self
             .agent
@@ -252,6 +301,17 @@ impl OnlineArtworkResolver {
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default())
+    }
+
+    /// Picture URLs of the Deezer artist named `name`, if it has one. Blocking.
+    pub(super) fn deezer_artist_picture_urls(
+        &self,
+        name: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Option<Vec<String>>, FetchCoverError> {
+        let results =
+            self.deezer_search_at("https://api.deezer.com/search/artist", name, 10, cancel)?;
+        Ok(pick_deezer_artist_picture(&results, name))
     }
 
     fn search_deezer(
@@ -343,6 +403,37 @@ impl OnlineArtworkResolver {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn artist_pictures_come_from_the_first_matching_name_only() {
+        let pic = |hash: &str, size: &str| {
+            format!("https://cdn-images.dzcdn.net/images/artist/{hash}/{size}-000000-80-0-0.jpg")
+        };
+        let results = vec![
+            json!({ "name": "Daft Punkers", "md5_image": "aaa",
+                    "picture_big": pic("aaa", "500x500"), "picture_xl": pic("aaa", "1000x1000") }),
+            json!({ "name": "Daft Punk", "md5_image": "bbb",
+                    "picture_big": pic("bbb", "500x500"), "picture_xl": pic("bbb", "1000x1000") }),
+            json!({ "name": "DAFT PUNK", "md5_image": "ccc", "picture_big": pic("ccc", "500x500") }),
+        ];
+        assert_eq!(
+            pick_deezer_artist_picture(&results, "daft  punk"),
+            Some(vec![pic("bbb", "500x500"), pic("bbb", "1000x1000")])
+        );
+        assert_eq!(pick_deezer_artist_picture(&results, "Justice"), None);
+
+        // The best match has no picture: a namesake further down is not used.
+        let placeholder = vec![
+            json!({ "name": "Nirvana", "md5_image": "",
+                    "picture_big": "https://cdn-images.dzcdn.net/images/artist//500x500-000000-80-0-0.jpg" }),
+            json!({ "name": "Nirvana", "md5_image": "ddd", "picture_big": pic("ddd", "500x500") }),
+        ];
+        assert_eq!(pick_deezer_artist_picture(&placeholder, "Nirvana"), None);
+        // Only allowed CDN hosts.
+        let foreign = vec![json!({ "name": "X", "md5_image": "e",
+                                   "picture_big": "https://example.com/x.jpg" })];
+        assert_eq!(pick_deezer_artist_picture(&foreign, "X"), None);
+    }
 
     #[test]
     fn deezer_scoring_matches_and_skips_placeholders() {

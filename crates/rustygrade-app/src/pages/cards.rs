@@ -7,7 +7,7 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radia
 
 use crate::motion::button;
 use crate::covers_ui::render_cover;
-use crate::smooth_scroll::smooth;
+use crate::smooth_scroll::smooth_tracked;
 use crate::views::bold;
 use crate::{App, Message, icons, library_view::artist_key, motion, theme};
 
@@ -44,6 +44,19 @@ pub fn fit<'a>(s: &'a str, max_px: f32, size: f32) -> Cow<'a, str> {
     out.push('…');
     Cow::Owned(out)
 }
+
+/// [`fit`] for a string the caller already owns: hands it back without a copy when it fits.
+pub fn fit_owned(s: String, max_px: f32, size: f32) -> String {
+    if let Cow::Owned(cut) = fit(&s, max_px, size) {
+        cut
+    } else {
+        s
+    }
+}
+
+/// The library lists' scroll offset is tracked in steps of this many px: `App::lib_scroll_y` (what
+/// the virtual window is computed from) and the reports of [`crate::smooth_scroll::smooth_tracked`].
+pub const LIB_SCROLL_STEP: f32 = 48.0;
 
 /// Height of a card's padding and its two text lines under the cover.
 const CARD_TEXT_H: f32 = 70.0;
@@ -155,8 +168,8 @@ pub fn media_card_custom<'a>(
     msg: Message,
 ) -> Element<'a, Message> {
     let side = (card_w - 24.0).min(card_h - CARD_TEXT_H).max(60.0);
-    let name = fit(&title, side, 13.0).into_owned();
-    let cap = fit(&caption, side, theme::t().pick(10.0, 11.0)).into_owned();
+    let name = fit_owned(title, side, 13.0);
+    let cap = fit_owned(caption, side, theme::t().pick(10.0, 11.0));
 
     let card_col = column![
         cover_el,
@@ -338,12 +351,13 @@ pub fn virtual_card_grid<'a>(
             8.0,
             motion::Fade::Cover(theme::t().background),
         ),
-        smooth(
+        smooth_tracked(
             scrollable(container(stack_col).padding(Padding::ZERO.right(14.0)))
                 .style(theme::scroll_style)
                 .id(scroll_id)
-                .on_scroll(|vp| Message::LibScrolled(vp.absolute_offset().y))
                 .height(Length::Fill),
+            LIB_SCROLL_STEP,
+            Message::LibScrolled,
         ),
     )
 }
@@ -366,6 +380,24 @@ pub fn artist_caption(ar: &rustygrade_core::ArtistSummary) -> String {
     }
 }
 
+/// An artist card's picture: the one fetched online, else the first album cover.
+pub fn artist_cover<'a>(
+    app: &'a App,
+    ar: &rustygrade_core::ArtistSummary,
+) -> Option<&'a iced::widget::image::Handle> {
+    app.artist_art
+        .handle(&crate::library_view::artist_key(&ar.name))
+        .or_else(|| {
+            ar.album_indices
+                .iter()
+                .filter_map(|&ai| app.albums.get(ai))
+                .find_map(|a| {
+                    app.covers
+                        .get_first(&[a.cover_thumb_path.as_deref(), a.cover_full_path.as_deref()])
+                })
+        })
+}
+
 /// Library artists displayed as virtualized cards.
 pub fn artists_grid<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     let total = app.library_artists.len();
@@ -383,14 +415,7 @@ pub fn artists_grid<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         |pos| {
             let idx = *app.library_artists.get(pos)?;
             let ar = app.artists.get(idx)?;
-            let cover = ar
-                .album_indices
-                .iter()
-                .filter_map(|&ai| app.albums.get(ai))
-                .find_map(|a| {
-                    app.covers
-                        .get_first(&[a.cover_thumb_path.as_deref(), a.cover_full_path.as_deref()])
-                });
+            let cover = artist_cover(app, ar);
             Some(media_card(
                 ar.name.clone(),
                 artist_caption(ar),

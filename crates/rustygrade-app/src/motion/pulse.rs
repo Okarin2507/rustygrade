@@ -7,9 +7,9 @@ use iced::advanced::{Clipboard, Renderer as _, Shell, Widget};
 use iced::window::RedrawRequest;
 use iced::{Background, Color, Element, Event, Length, Rectangle, Size, mouse, window};
 
-use super::{FRAME, enabled};
+use super::{FRAME_PASSIVE, enabled};
 
-/// A circular indicator dot that pulses at 60 FPS inside widget state when `active` and animations are on.
+/// A circular indicator dot that pulses at 30 FPS (`FRAME_PASSIVE`) inside widget state when `active` and animations are on.
 pub fn pulse_dot<'a, Message: 'a>(
     color: Color,
     diameter: f32,
@@ -78,7 +78,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for PulseDot {
                     state.phase += now.saturating_duration_since(prev).as_secs_f64().min(0.1) * 0.7;
                 }
                 state.last_frame = Some(*now);
-                shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+                shell.request_redraw_at(RedrawRequest::At(*now + FRAME_PASSIVE));
             } else {
                 state.last_frame = None;
             }

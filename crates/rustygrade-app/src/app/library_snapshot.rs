@@ -276,6 +276,7 @@ impl App {
             elapsed_us = started.elapsed().as_micros(),
             "install_library_view done"
         );
+        self.artist_art.library_changed();
         super::batch_tasks(vec![drop_old_mirrors(old), drop_search])
     }
 

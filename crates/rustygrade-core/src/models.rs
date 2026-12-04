@@ -121,11 +121,8 @@ impl Track {
         normalize_codec(&self.codec, &self.file_path)
     }
 
-    pub fn album_quality_label(tracks: &[Track]) -> Option<String> {
-        Self::album_quality_label_iter(tracks)
-    }
-
-    /// Same as [`Self::album_quality_label`] for an iterator (the UI may hold indices, not a slice).
+    /// The album's quality line ("FLAC / 16BIT / 44.1KHZ", "MIXED" when codecs differ). Takes an
+    /// iterator because the UI may hold indices, not a slice.
     pub fn album_quality_label_iter<'a>(
         tracks: impl IntoIterator<Item = &'a Track>,
     ) -> Option<String> {
@@ -219,12 +216,12 @@ mod tests {
     fn quality_label_stays_identical_and_detects_mixed_codecs() {
         let same = [track("FLAC", "/m/a.flac"), track("flac", "/m/b.flac")];
         assert_eq!(
-            Track::album_quality_label(&same).as_deref(),
+            Track::album_quality_label_iter(&same).as_deref(),
             Some("FLAC / 16BIT / 44.1KHZ")
         );
         let mixed = [track("FLAC", "/m/a.flac"), track("MP3", "/m/b.mp3")];
         assert_eq!(
-            Track::album_quality_label(&mixed).as_deref(),
+            Track::album_quality_label_iter(&mixed).as_deref(),
             Some("MIXED / 16BIT / 44.1KHZ")
         );
     }

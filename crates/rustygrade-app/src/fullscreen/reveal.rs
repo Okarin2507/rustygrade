@@ -6,7 +6,7 @@ use iced::advanced::renderer::{self, Quad, Renderer as _};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget, overlay};
 use iced::widget::canvas::{self, Fill, Stroke};
-use iced::window::{self, RedrawRequest};
+use iced::window;
 use iced::{
     Background, Color, Element, Event, Length, Rectangle, Renderer, Size, Theme, Vector, mouse,
 };
@@ -157,7 +157,7 @@ impl Widget<Message, Theme, Renderer> for Reveal<'_> {
             if let Some(a) = self.anim {
                 if crate::motion::enabled() && !a.finished(*now) {
                     crate::motion::dev::log_frame(*now);
-                    shell.request_redraw_at(RedrawRequest::At(*now + crate::motion::FRAME));
+                    shell.request_redraw();
                 } else if state.done != Some(a.leg_start) {
                     state.done = Some(a.leg_start);
                     shell.publish(Message::FsAnimDone(a.leg_start));

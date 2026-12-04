@@ -1000,7 +1000,7 @@ mod tests {
         let album = Album {
             name: "A".to_owned(),
             artist: "B".to_owned(),
-            cover_thumb_path: Some(thumb.clone()),
+            cover_thumb_path: Some(thumb),
             cover_full_path: Some(full.clone()),
             year: 2020,
             added_at: 1,

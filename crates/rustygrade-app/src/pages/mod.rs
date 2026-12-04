@@ -8,10 +8,10 @@ mod rows;
 mod search;
 
 pub use cards::{
-    CardMotion, GridArea, artists_grid, char_width_px, empty_library_box, fit, media_card_opts,
+    CardMotion, GridArea, LIB_SCROLL_STEP, artists_grid, char_width_px, empty_library_box, fit, fit_owned, media_card_opts,
     virtual_card_grid, visible_card_range, visible_row_range,
 };
-pub use detail::NO_COVER_TINT;
+pub use detail::{DETAIL_SCROLL_STEP, NO_COVER_TINT};
 pub use detail_views::{
     album_detail, artist_detail, detail_unavailable, playlist_page, playlists_overview,
 };

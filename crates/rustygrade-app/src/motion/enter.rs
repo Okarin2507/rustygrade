@@ -7,10 +7,9 @@ use iced::advanced::layout::Layout;
 use iced::advanced::renderer::{self, Quad, Renderer as _};
 use iced::advanced::widget::Tree;
 use iced::advanced::{Clipboard, Shell, Widget};
-use iced::window::RedrawRequest;
 use iced::{Background, Color, Element, Event, Rectangle, Vector, mouse, window};
 
-use super::{Ease, FRAME, FRAME_SEQ, delegate_single_child_core, dev, enabled, progress};
+use super::{Ease, FRAME_SEQ, delegate_single_child_core, dev, enabled, progress};
 
 /// How an entrance fades in.
 #[derive(Debug, Clone, Copy)]
@@ -132,7 +131,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Enter<'_, Message
                 && now.saturating_duration_since(start) < Duration::from_millis(self.spec.dur_ms)
             {
                 dev::log_frame(*now);
-                shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+                shell.request_redraw();
             }
         }
         self.content.as_widget_mut().update(

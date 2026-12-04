@@ -655,6 +655,9 @@ impl App {
             }
             Message::ToggleArtworkDeezer(v) => {
                 self.settings.artwork_deezer = v;
+                if v {
+                    self.artist_art.retry_failed();
+                }
                 self.sync_artwork_providers();
                 self.push_settings();
                 Task::none()

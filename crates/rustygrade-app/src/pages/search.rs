@@ -203,16 +203,7 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                 .take(SEARCH_CARDS)
                 .filter_map(|&i| app.artists.get(i))
                 .map(|ar| {
-                    let cover = ar
-                        .album_indices
-                        .iter()
-                        .filter_map(|&ai| app.albums.get(ai))
-                        .find_map(|a| {
-                            app.covers.get_first(&[
-                                a.cover_thumb_path.as_deref(),
-                                a.cover_full_path.as_deref(),
-                            ])
-                        });
+                    let cover = super::cards::artist_cover(app, ar);
                     media_card(
                         ar.name.clone(),
                         artist_caption(ar),

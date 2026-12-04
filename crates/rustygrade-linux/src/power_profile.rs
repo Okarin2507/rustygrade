@@ -10,7 +10,7 @@ use zbus::proxy::Builder as ProxyBuilder;
 pub enum PowerProfile {
     Performance,
     PowerSaver,
-    /// PPD's "balanced" (or no PPD at all): the default 60 FPS / half-thread tier.
+    /// PPD's "balanced" (or no PPD at all): the default tier: animations on, half the threads.
     #[default]
     Unknown,
 }
@@ -44,9 +44,6 @@ pub struct RenderTier {
 }
 
 impl RenderTier {
-    /// Fixed animation frame rate when animations are enabled; Power Saver turns them off.
-    pub const ANIMATION_FPS: u32 = 60;
-
     pub fn resolve(system: PowerProfile) -> Self {
         let host_cpus = std::thread::available_parallelism()
             .map(|n| n.get())

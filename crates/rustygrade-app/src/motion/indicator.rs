@@ -11,10 +11,9 @@ use iced::advanced::svg::{Renderer as _, Svg};
 use iced::advanced::widget::{Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget};
 use iced::widget::svg;
-use iced::window::RedrawRequest;
 use iced::{Background, Border, Color, Element, Event, Rectangle, mouse, window};
 
-use super::{Ease, FRAME, enabled, lerp, progress};
+use super::{Ease, enabled, lerp, progress};
 
 const TAB_DUR: Duration = Duration::from_millis(300);
 
@@ -203,7 +202,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Indicator<'_, Mes
         if let Event::Window(window::Event::RedrawRequested(now)) = event
             && tree.state.downcast_ref::<State>().moving(*now, self.dur)
         {
-            shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+            shell.request_redraw();
         }
         self.content.as_widget_mut().update(
             &mut tree.children[0],

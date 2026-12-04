@@ -5,7 +5,7 @@ use super::widgets::{orbit_tooltip, title_block};
 use super::{bold, flyout_menu, outline_button_style};
 use crate::motion::button;
 use crate::library_view::{SortField, SortOrder};
-use crate::smooth_scroll::smooth;
+use crate::smooth_scroll::smooth_tracked;
 use crate::{AlbumKey, App, LibraryMode, Message, Tab, context_menu, icons, motion, pages, theme};
 
 /// The page header's row (action buttons, title) and its buttons' label size and padding.
@@ -393,12 +393,13 @@ fn tracks_list(app: &App, accent: Color) -> Element<'_, Message> {
             8.0,
             motion::Fade::Cover(theme::t().background),
         ),
-        smooth(
+        smooth_tracked(
             scrollable(container(list_col).padding(Padding::ZERO.right(14.0)))
                 .style(theme::scroll_style)
                 .id(app.lib_scroll_id.clone())
-                .on_scroll(|vp| Message::LibScrolled(vp.absolute_offset().y))
                 .height(Length::Fill),
+            crate::pages::LIB_SCROLL_STEP,
+            Message::LibScrolled,
         ),
     );
 
@@ -429,7 +430,6 @@ fn albums_grid(app: &App, accent: Color) -> Element<'_, Message> {
             let cover = app
                 .covers
                 .get_first(&[a.cover_thumb_path.as_deref(), a.cover_full_path.as_deref()]);
-            let key_menu = key.clone();
             let card = pages::media_card_opts(
                 a.name.clone(),
                 theme::caps(&a.artist),
@@ -444,8 +444,9 @@ fn albums_grid(app: &App, accent: Color) -> Element<'_, Message> {
                     play: Some(Message::PlayAlbum(key)),
                 }),
             );
+            // Built only when the menu opens, not for every card on every rebuild.
             Some(context_menu::trigger(card, move |pos| {
-                Message::OpenAlbumMenu(key_menu.clone(), pos)
+                Message::OpenAlbumMenu(AlbumKey::from_album(a), pos)
             }))
         },
     )

@@ -7,7 +7,6 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer::{self, Quad, Renderer as _};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget, overlay};
-use iced::window::RedrawRequest;
 use iced::{
     Background, Border, Color, Element, Event, Length, Padding, Point, Rectangle, Renderer, Size,
     Theme, Vector, border, mouse, touch, window,
@@ -15,7 +14,7 @@ use iced::{
 
 pub use iced::widget::button::{DEFAULT_PADDING, Status, Style};
 
-use super::{Ease, FRAME, enabled, lerp, progress};
+use super::{Ease, enabled, lerp, progress};
 
 const GROW: Duration = Duration::from_millis(350);
 const FADE: Duration = Duration::from_millis(220);
@@ -370,7 +369,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Button<'a, Me
                     if ripple.finished(*now) {
                         state.ripple = None;
                     } else if !ripple.resting(*now) {
-                        shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+                        shell.request_redraw();
                     }
                 }
             }
@@ -456,7 +455,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Button<'a, Me
                 };
                 state.fade = Some(fade);
                 if fade.running(*now) {
-                    shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+                    shell.request_redraw();
                 }
             } else {
                 state.fade = None;

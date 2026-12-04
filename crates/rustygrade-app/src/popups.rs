@@ -12,7 +12,7 @@ use iced::{
 use crate::motion::button;
 use crate::app::ReplayGainChoice;
 use crate::covers_ui::render_cover;
-use crate::pages::fit;
+use crate::pages::{fit, fit_owned};
 use crate::smooth_scroll::smooth;
 use crate::theme;
 use crate::views::{bold, orbit_tooltip, orbit_tooltip_verbatim};
@@ -307,7 +307,7 @@ fn queue_row<'a>(
                 .font(if current { bold() } else { iced::Font::DEFAULT })
                 .color(if current { theme::t().positive } else { theme::t().text })
                 .wrapping(iced::widget::text::Wrapping::None),
-            text(fit(&theme::caps(&t.artist), 200.0, theme::t().pick(9.0, 11.0)).into_owned())
+            text(fit_owned(theme::caps(&t.artist), 200.0, theme::t().pick(9.0, 11.0)))
                 .size(theme::t().pick(9.0, 11.0))
                 .color(if current {
                     theme::t().pick(theme::t().text_mute, theme::t().on_active_container)

@@ -385,6 +385,19 @@ impl App {
     }
 }
 
+/// Every drawn frame of any window, with the instant it was drawn. `App::subscription` keeps the
+/// frames of the one window that paces the app-level animations.
+pub(super) fn map_frame_event(
+    event: Event,
+    _status: event::Status,
+    window_id: window::Id,
+) -> Option<(window::Id, Instant)> {
+    match event {
+        Event::Window(window::Event::RedrawRequested(at)) => Some((window_id, at)),
+        _ => None,
+    }
+}
+
 /// Receives raw `RedrawRequested` events (filtered out by `event::listen_with` in iced 0.14).
 /// Emits `WindowPresented` once when `WAKE_ON_PRESENT` was armed during compositor suspension.
 pub(super) fn map_present_event(

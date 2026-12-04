@@ -80,10 +80,16 @@ impl App {
                     LibraryMode::Artists => "artists".to_owned(),
                 };
                 self.push_settings();
-                operation::scroll_to(
+                let scroll = operation::scroll_to(
                     self.lib_scroll_id.clone(),
                     iced::widget::scrollable::AbsoluteOffset { x: 0.0, y: 0.0 },
-                )
+                );
+                if mode == LibraryMode::Artists {
+                    // Clicking the chip also retries the artists whose lookup failed; the
+                    // grid's artists are then checked after this message.
+                    self.artist_art.retry_failed();
+                }
+                scroll
             }
             Message::OpenFavorites => {
                 self.reorder_lift = None;
@@ -247,14 +253,17 @@ impl App {
             Message::LibScrolled(_) if self.lib_restore.is_some() => Task::none(),
             Message::LibScrolled(y) => {
                 self.lib_scroll_raw = y.max(0.0);
-                let q = (y.max(0.0) / 48.0).floor() * 48.0;
+                let step = pages::LIB_SCROLL_STEP;
+                let q = (y.max(0.0) / step).floor() * step;
                 if (self.lib_scroll_y - q).abs() >= 1.0 {
                     self.lib_scroll_y = q;
+                    self.prioritize_visible_artists();
                 }
                 Task::none()
             }
             Message::DetailScrolled(y) => {
-                let q = (y.max(0.0) / 32.0).floor() * 32.0;
+                let step = pages::DETAIL_SCROLL_STEP;
+                let q = (y.max(0.0) / step).floor() * step;
                 if (self.detail_scroll_y - q).abs() >= 1.0 {
                     self.detail_scroll_y = q;
                 }
@@ -265,7 +274,7 @@ impl App {
                     return Task::none();
                 };
                 self.lib_scroll_raw = y;
-                self.lib_scroll_y = (y / 48.0).floor() * 48.0;
+                self.lib_scroll_y = (y / pages::LIB_SCROLL_STEP).floor() * pages::LIB_SCROLL_STEP;
                 operation::scroll_to(
                     self.lib_scroll_id.clone(),
                     iced::widget::scrollable::AbsoluteOffset { x: 0.0, y },
@@ -517,6 +526,9 @@ impl App {
                 Task::none()
             }
             Message::AnimTick(now) => {
+                // Frame ticks and the fallback timer interleave; a late fallback tick never
+                // moves time backwards.
+                let now = self.last_frame_at.map_or(now, |prev| now.max(prev));
                 if !self.animations_enabled() {
                     self.last_frame_at = None;
                     return Task::none();

@@ -86,6 +86,7 @@ pub enum Message {
     WindowPresented(window::Id),
     RestoreLibScroll,
     AnimTick(Instant),
+    ArtistArt(crate::artist_art::ArtistArtEvent),
     ToggleMiniPlayer,
     DragMiniWindow,
     CloseMiniPlayerToMain,

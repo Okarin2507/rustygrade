@@ -1,0 +1,141 @@
+//! Artist pictures fetched online for the Artists tab, kept in `~/.rustygrade/artists`.
+//!
+//! - One `a_<sha256 prefix of the artist key>.jpg` per artist, re-encoded to at most
+//!   [`ARTIST_IMAGE_EDGE`] px. The artist key is the folded name the Artists tab opens a page
+//!   with, so an artist keeps its picture across rescans and renames of its albums.
+//! - `misses.json` (camelCase) remembers artists no service had a picture for, so the tab does
+//!   not ask again every time it opens; they are retried after [`MISS_RETRY_SECS`].
+//!
+//! The folder is separate from `covers/`, whose sweep deletes every file no album or playlist
+//! references. Nothing here touches the network; `rustygrade-linux` downloads and the app saves.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::{Deserialize, Serialize};
+
+use crate::covers::{CoverError, ImageLimits, encode_capped_jpeg, sha256_hex_prefix};
+use crate::json_store::save_atomic_bytes;
+use crate::paths::CoverPaths;
+
+/// Longest edge of a stored artist picture: the artist page header at 2× scale.
+pub const ARTIST_IMAGE_EDGE: u32 = 600;
+/// How long an artist without a picture is left alone before it is looked up again.
+pub const MISS_RETRY_SECS: u64 = 30 * 24 * 60 * 60;
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+pub fn artist_image_dir() -> PathBuf {
+    CoverPaths::app_dir().join("artists")
+}
+
+/// Where the picture of the artist with this key lives (whether or not it exists).
+pub fn artist_image_path(key: &str) -> PathBuf {
+    artist_image_dir().join(format!("a_{}.jpg", sha256_hex_prefix(key.as_bytes())))
+}
+
+/// Decodes `bytes`, fits them within [`ARTIST_IMAGE_EDGE`], and atomically writes the JPEG to
+/// [`artist_image_path`]. Blocking.
+pub fn save_artist_image(key: &str, bytes: &[u8]) -> Result<PathBuf, CoverError> {
+    if !ImageLimits::is_sane_bytes(bytes) {
+        return Err(CoverError::InsaneImage);
+    }
+    let img = image::load_from_memory(bytes).map_err(|e| CoverError::Image(e.to_string()))?;
+    let jpeg = encode_capped_jpeg(&img, ARTIST_IMAGE_EDGE, 90)?;
+    let dest = artist_image_path(key);
+    let dir = artist_image_dir();
+    fs::create_dir_all(&dir)?;
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".a_tmp.{}.{seq}", std::process::id()));
+    if let Err(e) = fs::write(&tmp, &jpeg).and_then(|()| fs::rename(&tmp, &dest)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.into());
+    }
+    Ok(dest)
+}
+
+/// Artists no service had a picture for, by key, with the Unix time of the lookup.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistImageMisses {
+    #[serde(default)]
+    pub misses: BTreeMap<String, u64>,
+}
+
+impl ArtistImageMisses {
+    fn path() -> PathBuf {
+        artist_image_dir().join("misses.json")
+    }
+
+    /// Reads `misses.json`; a missing or unreadable file is an empty list (it is only a cache).
+    pub fn load() -> Self {
+        fs::read(Self::path())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) -> std::io::Result<()> {
+        let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+        save_atomic_bytes(&Self::path(), None, &bytes)
+    }
+
+    /// Whether `key` missed recently enough that it should not be looked up yet.
+    pub fn is_fresh(&self, key: &str, now: u64) -> bool {
+        self.misses
+            .get(key)
+            .is_some_and(|&at| now.saturating_sub(at) < MISS_RETRY_SECS)
+    }
+
+    /// Drops misses old enough to be retried, so the file doesn't grow forever.
+    pub fn prune(&mut self, now: u64) {
+        self.misses
+            .retain(|_, at| now.saturating_sub(*at) < MISS_RETRY_SECS);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::paths::with_test_app_dir;
+    use crate::test_util::{TempDir, solid_png};
+
+    #[test]
+    fn pictures_are_saved_capped_under_a_stable_name() {
+        let dir = TempDir::new("artist-images");
+        with_test_app_dir(dir.path(), || {
+            let path = save_artist_image("daft punk", &solid_png(1000, 800, [10, 20, 30])).unwrap();
+            assert_eq!(path, artist_image_path("daft punk"));
+            assert!(path.starts_with(dir.path().join("artists")));
+            assert_ne!(path, artist_image_path("daft punk "));
+            let img = image::open(&path).unwrap();
+            assert_eq!((img.width(), img.height()), (600, 480));
+            // No temp file is left behind.
+            let names: Vec<_> = fs::read_dir(artist_image_dir()).unwrap().collect();
+            assert_eq!(names.len(), 1);
+            assert!(save_artist_image("x", b"not an image").is_err());
+        });
+    }
+
+    #[test]
+    fn misses_round_trip_and_expire() {
+        let dir = TempDir::new("artist-misses");
+        with_test_app_dir(dir.path(), || {
+            assert_eq!(ArtistImageMisses::load(), ArtistImageMisses::default());
+            let mut m = ArtistImageMisses::default();
+            m.misses.insert("nobody".to_owned(), 1_000);
+            m.misses.insert("old".to_owned(), 1);
+            m.save().unwrap();
+            let mut back = ArtistImageMisses::load();
+            assert_eq!(back, m);
+            let now = 1 + MISS_RETRY_SECS;
+            assert!(back.is_fresh("nobody", now));
+            assert!(!back.is_fresh("old", now));
+            assert!(!back.is_fresh("someone", now));
+            back.prune(now);
+            assert_eq!(back.misses.keys().collect::<Vec<_>>(), ["nobody"]);
+        });
+    }
+}

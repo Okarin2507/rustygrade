@@ -1,4 +1,5 @@
 mod app;
+mod artist_art;
 mod context_menu;
 mod controller;
 mod cover_fetch;

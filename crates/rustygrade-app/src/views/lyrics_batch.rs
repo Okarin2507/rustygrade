@@ -121,7 +121,7 @@ pub(super) fn lyrics_batch_modal<'a>(
                         if t.is_dir { "FOLDER" } else { "FILE" },
                         if t.is_dir { theme::t().active } else { theme::t().positive },
                     ),
-                    text(pages::fit(&p_str, 520.0, 10.5).into_owned())
+                    text(pages::fit_owned(p_str, 520.0, 10.5))
                         .size(10)
                         .color(theme::t().text_soft)
                         .width(Length::Fill)

@@ -9,10 +9,9 @@ use iced::advanced::layout::Layout;
 use iced::advanced::renderer::{self, Quad, Renderer as _};
 use iced::advanced::widget::Tree;
 use iced::advanced::{Clipboard, Shell, Widget};
-use iced::window::RedrawRequest;
 use iced::{Background, Color, Element, Event, Rectangle, Vector, mouse, window};
 
-use super::{Ease, FRAME, delegate_single_child_core, dev, enabled, progress};
+use super::{Ease, delegate_single_child_core, dev, enabled, progress};
 
 const DUR: Duration = Duration::from_millis(320);
 /// How far the incoming page travels sideways (px); a page with no side to come from rises this much less.
@@ -115,7 +114,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Page<'_, Message>
             let start = self.sync(*now).start;
             if enabled() && now.saturating_duration_since(start) < DUR {
                 dev::log_frame(*now);
-                shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+                shell.request_redraw();
             }
         }
         self.content.as_widget_mut().update(

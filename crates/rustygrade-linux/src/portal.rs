@@ -453,7 +453,7 @@ mod tests {
         let p = dir.join("mix.m3u8");
         assert_eq!(avoid_overwrite(p.clone()), p);
         std::fs::write(&p, b"x").unwrap();
-        assert_eq!(avoid_overwrite(p.clone()), dir.join("mix (1).m3u8"));
+        assert_eq!(avoid_overwrite(p), dir.join("mix (1).m3u8"));
         let _ = std::fs::remove_dir_all(&dir);
 
         assert_eq!(

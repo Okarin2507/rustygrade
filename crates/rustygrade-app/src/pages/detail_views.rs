@@ -85,15 +85,17 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         .iter()
         .filter_map(|&idx| app.albums.get(idx as usize))
         .collect();
-    let cover = artist_albums.iter().find_map(|a| {
-        app.covers
-            .get_first(&[a.cover_full_path.as_deref(), a.cover_thumb_path.as_deref()])
+    let cover = app.artist_art.handle(key).or_else(|| {
+        artist_albums.iter().find_map(|a| {
+            app.covers
+                .get_first(&[a.cover_full_path.as_deref(), a.cover_thumb_path.as_deref()])
+        })
     });
 
-    let popular: Vec<rustygrade_core::Track> = cache
+    let popular: Vec<&'a rustygrade_core::Track> = cache
         .popular
         .iter()
-        .filter_map(|&(aidx, tidx)| app.track_at(aidx, tidx).cloned())
+        .filter_map(|&(aidx, tidx)| app.track_at(aidx, tidx))
         .collect();
 
     let section = |label: String| -> Element<'a, Message> {
@@ -114,8 +116,9 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
     let mut body = column![].spacing(2);
     if !popular.is_empty() {
         body = body.push(section("MOST PLAYED".to_owned()));
-        for (i, t) in popular.iter().enumerate() {
-            let play = Message::PlayTrackFromList(popular.clone(), i);
+        let owned: Vec<rustygrade_core::Track> = popular.iter().map(|&t| t.clone()).collect();
+        for (i, &t) in popular.iter().enumerate() {
+            let play = Message::PlayTrackFromList(owned.clone(), i);
             body = body.push(track_row(
                 app,
                 t,
@@ -332,7 +335,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         });
     let quality = cache.quality.as_deref();
     let spec = DetailSpec {
-        ctx: ctx.clone(),
+        ctx,
         chip,
         title,
         artist: if matches!(view, PlaylistView::Liked) {

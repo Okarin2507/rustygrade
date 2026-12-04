@@ -3,7 +3,7 @@ use iced::widget::{column, container, hover, row, space, text};
 use iced::{Alignment, Color, Element, Length, Padding};
 use rustygrade_core::Track;
 
-use super::fit;
+use super::{fit, fit_owned};
 use crate::motion::button;
 use crate::covers_ui::render_cover;
 use crate::views::bold;
@@ -55,7 +55,7 @@ pub(super) fn disc_header<'a>(disc: i32) -> Element<'a, Message> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn track_row<'a>(
     app: &'a App,
-    track: &Track,
+    track: &'a Track,
     number: usize,
     album_artist: Option<&str>,
     album_year: i32,
@@ -129,7 +129,7 @@ pub(crate) fn track_row<'a>(
                     .font(bold())
                     .color(if active { accent } else { theme::t().text })
                     .wrapping(Wrapping::None),
-                text(fit(&theme::caps(&track.artist), 760.0, 12.0).into_owned())
+                text(fit_owned(theme::caps(&track.artist), 760.0, 12.0))
                     .size(12)
                     .color(muted)
                     .wrapping(Wrapping::None),
@@ -155,10 +155,10 @@ pub(crate) fn track_row<'a>(
         .on_press(play);
 
     let track_id_like = track.id.clone();
-    let track_for_btn = track.clone();
-    let aa_for_btn = album_artist.unwrap_or_default().to_owned();
-    let track_for_rclick = track.clone();
-    let aa_for_rclick = aa_for_btn.clone();
+    // The menu closures borrow the track and clone it only when a menu actually opens: building
+    // each visible row used to clone the whole `Track` twice.
+    let album_artist: std::rc::Rc<str> = album_artist.unwrap_or_default().into();
+    let aa_for_rclick = album_artist.clone();
 
     let heart_btn = reorder::no_drag(
         button(icons::icon(
@@ -180,8 +180,8 @@ pub(crate) fn track_row<'a>(
             .style(theme::bare_button_style())
             .on_press(Message::Noop),
         move |pos| Message::OpenTrackMenu {
-            track: track_for_btn.clone(),
-            album_artist: aa_for_btn.clone(),
+            track: track.clone(),
+            album_artist: album_artist.to_string(),
             album_year,
             removable_playlist,
             pos,
@@ -202,8 +202,8 @@ pub(crate) fn track_row<'a>(
 
     let row_hovered = hover(base_btn, hover_controls);
     context_menu::trigger(row_hovered, move |pos| Message::OpenTrackMenu {
-        track: track_for_rclick.clone(),
-        album_artist: aa_for_rclick.clone(),
+        track: track.clone(),
+        album_artist: aa_for_rclick.to_string(),
         album_year,
         removable_playlist,
         pos,

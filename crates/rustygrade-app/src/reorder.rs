@@ -13,7 +13,7 @@
 //! Rows are expected to be the same height (track rows), and `offset` is the index of the first
 //! row given (the page virtualizes long lists).
 //!
-//! With animations on, rows slide aside (150 ms cubic-out) and the edge scroll runs at 60 FPS;
+//! With animations on, rows slide aside (150 ms cubic-out) and the edge scroll runs at the display's refresh rate;
 //! the wheel still glides through [`crate::smooth_scroll`] while a row is held, the lifted row
 //! staying under the pointer. When animations are off (Power Saver or disabled in Settings), rows
 //! jump to their place, the wheel scrolls in plain notches and the edge scroll steps ten times a
@@ -622,7 +622,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Reorder<'_, Messa
                         });
                         drag.last_frame = Some(*now);
                         shell.publish((self.callbacks.on_edge)(push * EDGE_SPEED * dt));
-                        shell.request_redraw_at(*now + motion::FRAME);
+                        shell.request_redraw();
                     } else {
                         // Animations off: a step every ECO_STEP instead of a 60 FPS frame stream.
                         let due = drag
@@ -641,7 +641,7 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Reorder<'_, Messa
                             .slides
                             .retain(|_, s| now.saturating_duration_since(s.start) < SLIDE);
                         if !state.slides.is_empty() {
-                            shell.request_redraw_at(*now + motion::FRAME);
+                            shell.request_redraw();
                         }
                     } else {
                         state.slides.clear();

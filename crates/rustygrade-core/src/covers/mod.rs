@@ -6,6 +6,7 @@ mod hash;
 mod palette;
 mod store;
 
+pub(crate) use encode::encode_capped_jpeg;
 pub use encode::{
     ImageLimits, MAX_COVER_FILE_BYTES, MAX_DIMENSION, MAX_FULL_COVER_EDGE, MAX_PIXELS,
 };

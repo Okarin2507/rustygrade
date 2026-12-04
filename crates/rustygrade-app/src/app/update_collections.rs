@@ -347,7 +347,7 @@ impl App {
                                     .await
                                     .map_err(|e| format!("Archive inspection failed: {e}"))?
                                 },
-                                move |res| Message::ZipReplaceInspected(path.clone(), res),
+                                move |res| Message::ZipReplaceInspected(path, res),
                             )
                         } else {
                             let _ = self.cmd_tx.send(ControllerCommand::ImportCollectionsZip {

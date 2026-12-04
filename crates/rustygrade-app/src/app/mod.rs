@@ -71,6 +71,8 @@ static PRESENT_SEQ: AtomicU64 = AtomicU64::new(0);
 /// main-window `RedrawRequested` wakes `App` once.
 static WAKE_ON_PRESENT: AtomicBool = AtomicBool::new(false);
 static MAIN_WINDOW_ID: Mutex<Option<iced::window::Id>> = Mutex::new(None);
+/// Spacing of the fallback tick that runs beside the frame-paced animation tick.
+const ANIM_TICK_FALLBACK: Duration = Duration::from_millis(100);
 static INITIAL_CONFIG: OnceLock<Mutex<Option<InitialAppConfig>>> = OnceLock::new();
 
 pub(super) fn set_main_window_id(id: Option<iced::window::Id>) {
@@ -340,6 +342,11 @@ pub struct App {
     /// Latest background smart-count job; older results are dropped.
     pub(crate) smart_counts_gen: u64,
     pub(crate) collections_version: u64,
+    /// `(collections_version, track id, in some playlist)` for the player bar's add-to-playlist
+    /// icon, so `view` doesn't walk every playlist on each rebuild.
+    pub(crate) in_playlist_memo: std::cell::RefCell<Option<(u64, String, bool)>>,
+    /// Artist pictures fetched online for the Artists tab (`artist_art.rs`).
+    pub(crate) artist_art: crate::artist_art::ArtistArt,
     pub(crate) stats_version: u64,
     /// O(1) album/artist lookups (first match wins, like the old linear `find_*`).
     pub(crate) album_index: HashMap<AlbumKey, usize>,
@@ -558,6 +565,8 @@ impl App {
             library_view_swap: false,
             smart_counts_gen: 0,
             collections_version: 0,
+            in_playlist_memo: std::cell::RefCell::new(None),
+            artist_art: Default::default(),
             stats_version: 0,
             album_index: HashMap::new(),
             artist_index: HashMap::new(),
@@ -731,10 +740,7 @@ impl App {
         if !self.animations_enabled() {
             return false;
         }
-        let main_active = self.window_visible
-            && self.main_window.is_some()
-            && !self.main_window_minimized
-            && !self.watchdog.is_suspended();
+        let main_active = self.main_window_drawing();
         let mini_no_cover = self.current_track.as_ref().is_none_or(|t| {
             self.covers
                 .get_first(&[t.cover_thumb_path.as_deref(), t.cover_full_path.as_deref()])
@@ -755,15 +761,42 @@ impl App {
             || mini_active
     }
 
-    /// 60 FPS for active UI motion (full-screen reveal, accent fade, toasts, hovered mini marquee,
-    /// widget motion); 30 FPS for long-running passive spinners (scan progress, album deletion,
-    /// coverless playing mini disc).
+    /// The main window is shown and the compositor is drawing it.
+    fn main_window_drawing(&self) -> bool {
+        self.window_visible
+            && self.main_window.is_some()
+            && !self.main_window_minimized
+            && !self.watchdog.is_suspended()
+    }
+
+    /// Ticks on every drawn frame for active UI motion (full-screen reveal, accent fade, toasts,
+    /// hovered mini marquee, widget motion); 30 FPS for long-running passive spinners (scan
+    /// progress, album deletion, coverless playing mini disc).
     fn needs_fast_anim_tick(&self) -> bool {
         self.fs_anim.is_some()
             || self.theme_anim.is_animating()
             || self.toasts.animating()
             || self.mini_hovered
             || self.motion_running()
+    }
+
+    /// The window whose frames pace the fast animation tick: the main window while it draws
+    /// one of its own animations, else the hovered mini player. `None` means the slow tick.
+    fn anim_frame_window(&self) -> Option<iced::window::Id> {
+        if !self.needs_fast_anim_tick() {
+            return None;
+        }
+        let main_moving = self.fs_anim.is_some()
+            || self.theme_anim.is_animating()
+            || self.toasts.animating()
+            || self.motion_running();
+        if main_moving && self.main_window_drawing() {
+            self.main_window
+        } else if self.mini_hovered {
+            self.mini_window
+        } else {
+            None
+        }
     }
 
     pub(super) fn sync_animations(&mut self) -> Task<Message> {
@@ -806,12 +839,26 @@ impl App {
             present_sub,
         ];
         if self.needs_anim_tick() {
-            let frame = if self.needs_fast_anim_tick() {
-                motion::FRAME
-            } else {
-                motion::FRAME_PASSIVE
-            };
-            subs.push(iced::time::every(frame).map(Message::AnimTick));
+            match self.anim_frame_window() {
+                Some(paced_by) => {
+                    // One tick per frame the window draws, so app-level motion runs at the
+                    // monitor's refresh rate instead of beating a 60 FPS timer against it. Each
+                    // tick rebuilds the view, which asks every window for its next frame.
+                    subs.push(
+                        event::listen_raw(window::map_frame_event)
+                            .with(paced_by)
+                            .filter_map(|(paced_by, (id, at))| {
+                                (id == paced_by).then_some(Message::AnimTick(at))
+                            }),
+                    );
+                    // A slow fallback, so the motion still ends (and the tick stops) if the
+                    // window stops drawing without the app noticing it.
+                    subs.push(iced::time::every(ANIM_TICK_FALLBACK).map(Message::AnimTick));
+                }
+                None => {
+                    subs.push(iced::time::every(motion::FRAME_PASSIVE).map(Message::AnimTick));
+                }
+            }
         }
         Subscription::batch(subs)
     }
@@ -833,6 +880,7 @@ impl App {
             Message::ToggleSortMenu
                 | Message::ToggleAddMusicMenu
                 | Message::AnimTick(_)
+                | Message::ArtistArt(_)
                 | Message::Controller(_)
                 | Message::ToastExpire(_)
                 | Message::ToastRemove(_)
@@ -886,7 +934,8 @@ impl App {
         let lyrics_scroll = self.fs_lyric_scroll();
         let detail = self.ensure_detail_cache();
         let search = self.ensure_search_index();
-        batch_tasks(vec![task, backdrop, lyrics_scroll, detail, search])
+        let artist_art = self.ensure_artist_grid_art();
+        batch_tasks(vec![task, backdrop, lyrics_scroll, detail, search, artist_art])
     }
 
     fn update_inner(&mut self, msg: Message) -> Task<Message> {
@@ -921,6 +970,7 @@ impl App {
             Message::KeyShortcut { .. } | Message::FocusCheckedShortcut { .. } => {
                 self.handle_shortcut_message(msg)
             }
+            Message::ArtistArt(ev) => self.handle_artist_art(ev),
 
             Message::GoHome
             | Message::OpenArtist(_)

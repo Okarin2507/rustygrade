@@ -190,6 +190,19 @@ pub struct CoverCandidate {
     pub best: bool,
 }
 
+/// The result of [`OnlineArtworkResolver::fetch_artist_picture`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArtistPicture {
+    /// The downloaded picture, as served (not yet decoded).
+    Found(Vec<u8>),
+    /// The service answered and has no picture of this artist.
+    NotFound,
+    /// No enabled service serves artist pictures (Deezer is off in settings).
+    Unavailable,
+    /// Network trouble, rate limiting or cancellation: worth asking again later.
+    Transient,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FetchCoverError {
     #[error("No matching cover found.")]
@@ -264,6 +277,44 @@ impl OnlineArtworkResolver {
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .clone()
+    }
+}
+
+impl OnlineArtworkResolver {
+    /// Downloads a picture of `artist` from Deezer (the only enabled-by-default service that
+    /// has artist pictures). Asks for the whole credit, then for its first name when it is a
+    /// `feat.`/`;`/` / ` list. Blocking.
+    pub fn fetch_artist_picture(&self, artist: &str, cancel: &AtomicBool) -> ArtistPicture {
+        if !self.providers().deezer {
+            return ArtistPicture::Unavailable;
+        }
+        let name = collapse_spaces(artist);
+        if is_generic_artist(&name) {
+            return ArtistPicture::NotFound;
+        }
+        let primary = primary_artist(&name);
+        let mut names = vec![name.as_str()];
+        // "Various Artists feat. X" must not fetch a picture of "Various Artists".
+        if !primary.is_empty() && primary != name && !is_generic_artist(primary) {
+            names.push(primary);
+        }
+        for n in names {
+            if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+                return ArtistPicture::Transient;
+            }
+            match self.deezer_artist_picture_urls(n, cancel) {
+                Ok(Some(urls)) => {
+                    return match self.download_first(&urls, cancel) {
+                        Ok(bytes) => ArtistPicture::Found(bytes),
+                        Err(FetchCoverError::NotFound) => ArtistPicture::NotFound,
+                        Err(_) => ArtistPicture::Transient,
+                    };
+                }
+                Ok(None) => {}
+                Err(_) => return ArtistPicture::Transient,
+            }
+        }
+        ArtistPicture::NotFound
     }
 }
 
