@@ -4,7 +4,9 @@
 pub mod button;
 mod drawn;
 mod enter;
+mod indicator;
 mod leaf;
+mod page;
 mod pulse;
 mod scope;
 
@@ -13,7 +15,9 @@ pub use drawn::{
     HEX_HOVER, card_play, corner_tick, hex, hover_bar, hover_icon, under_image, zoom_cover,
 };
 pub use enter::{EnterSpec, Fade, enter};
+pub use indicator::{Glyph, Marker, line_marker, tab_indicator};
 pub use leaf::{Trigger, hover_text_color, scale_on, translate_y};
+pub use page::page;
 pub use pulse::pulse_dot;
 pub use scope::{hover_scope, hover_scope_slop};
 
@@ -22,6 +26,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use iced::Color;
+
+/// Menus (flyouts, context menus) unroll from their top edge as they open.
+pub const MENU_OPEN: EnterSpec = EnterSpec::new(220, Ease::CubicOut, -6.0, Fade::Reveal);
 
 /// Fixed frame rate of every animation in the app when enabled.
 pub const FPS: u32 = rustygrade_linux::RenderTier::ANIMATION_FPS;
@@ -274,9 +281,9 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    static ENABLED_TEST_LOCK: Mutex<()> = Mutex::new(());
+    pub(super) static ENABLED_TEST_LOCK: Mutex<()> = Mutex::new(());
 
-    struct EnabledGuard(bool);
+    pub(super) struct EnabledGuard(bool);
 
     impl Drop for EnabledGuard {
         fn drop(&mut self) {
@@ -284,7 +291,7 @@ mod tests {
         }
     }
 
-    fn with_enabled(on: bool) -> EnabledGuard {
+    pub(super) fn with_enabled(on: bool) -> EnabledGuard {
         let prev = enabled();
         set_enabled(on);
         EnabledGuard(prev)

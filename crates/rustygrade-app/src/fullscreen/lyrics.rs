@@ -83,6 +83,8 @@ impl App {
 
 const VIRTUALIZE_ABOVE: usize = 300;
 const LYRIC_FONT_PX: f32 = 17.0;
+const NOTE_PX: f32 = 14.0;
+const ROW_PAD_LEFT: f32 = 8.0;
 
 /// Wrapped lines are taller than the uniform `ROW_H` spacer, which makes the scroll position
 /// drift while the window slides; only virtualise when every line fits on one line at `pane_w`.
@@ -156,6 +158,8 @@ pub(super) fn lyrics_body<'a>(
         Instant::now(),
     );
     let mut lines: Vec<Element<'a, Message>> = Vec::with_capacity(last - first + 2);
+    // Which of `lines` is the active row: one marker (highlight and note) glides between rows.
+    let mut marked: Option<usize> = None;
     if first > 0 {
         lines.push(space::vertical().height(first as f32 * ROW_H).into());
     }
@@ -168,28 +172,26 @@ pub(super) fn lyrics_body<'a>(
         let is_active = active == Some(i);
         let past = active.is_some_and(|a| i < a);
         let synced = doc.is_synced && line.time >= 0.0;
-        let (active_alpha, dy, col) = if !synced {
-            (0.0, 0.0, unsynced_col)
+        let (dy, col) = if !synced {
+            (0.0, unsynced_col)
         } else if is_active {
             let backward = app.fs_lyric_prev.is_some_and(|p| i < p);
             let from_col = if backward { past_col } else { upcoming_col };
             let dir = if backward { -1.0 } else { 1.0 };
             (
-                step_t,
                 dir * 5.0 * (1.0 - step_t),
                 motion::lerp_color(from_col, theme::t().on_media, step_t),
             )
         } else if step_t < 1.0 && app.fs_lyric_prev == Some(i) {
             let target_col = if past { past_col } else { upcoming_col };
             (
-                1.0 - step_t,
                 0.0,
                 motion::lerp_color(theme::t().on_media, target_col, step_t),
             )
         } else if past {
-            (0.0, 0.0, past_col)
+            (0.0, past_col)
         } else {
-            (0.0, 0.0, upcoming_col)
+            (0.0, upcoming_col)
         };
         let mut label = text(line.text.as_str())
             .size(LYRIC_FONT_PX)
@@ -212,11 +214,8 @@ pub(super) fn lyrics_body<'a>(
             );
             continue;
         }
-        let note: Element<'a, Message> = if active_alpha > 0.01 {
-            icons::icon("note", 14.0, theme::with_alpha(accent, active_alpha))
-        } else {
-            space::horizontal().width(14).height(14).into()
-        };
+        // The note itself is drawn by the marker, which slides it from line to line.
+        let note = space::horizontal().width(NOTE_PX).height(NOTE_PX);
         let stamp = motion::hover_text_color(
             Color::TRANSPARENT,
             stamp_hover,
@@ -235,18 +234,37 @@ pub(super) fn lyrics_body<'a>(
                 top: 6.0,
                 right: 14.0,
                 bottom: 6.0,
-                left: 8.0,
+                left: ROW_PAD_LEFT,
             })
-            .style(lyric_style(active_alpha))
+            .style(lyric_style)
             .on_press(Message::SeekChanged(line.time)),
         );
+        if is_active {
+            marked = Some(lines.len());
+        }
         lines.push(motion::translate_y(dy, row_btn));
     }
     if last < n {
         lines.push(space::vertical().height((n - last) as f32 * ROW_H).into());
     }
+    let marked_lines = motion::line_marker(
+        marked,
+        app.fs_lyric_step_at.is_some(),
+        LYRIC_STEP_DUR,
+        motion::Marker::Pill {
+            color: theme::with_alpha(theme::t().on_media, 0.06),
+            radius: theme::t().radius.row,
+        },
+        Some(motion::Glyph {
+            handle: icons::handle("note"),
+            size: NOTE_PX,
+            inset: ROW_PAD_LEFT,
+            color: accent,
+        }),
+        column(lines),
+    );
     smooth(
-        scrollable(column(lines).padding([16, 8]))
+        scrollable(container(marked_lines).padding([16, 8]))
             .id(app.lyrics_scroll_id.clone())
             .on_scroll(|vp| {
                 Message::LyricsScrolled(
@@ -266,25 +284,18 @@ pub(super) fn lyrics_body<'a>(
     )
 }
 
-fn lyric_style(active_alpha: f32) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |_t, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let bg = if hovered {
-            Some(Background::Color(theme::with_alpha(theme::t().on_media, 0.07)))
-        } else if active_alpha > 0.01 {
-            Some(Background::Color(theme::with_alpha(theme::t().on_media, 0.06 * active_alpha)))
-        } else {
-            None
-        };
-        button::Style {
-            background: bg,
-            text_color: theme::t().on_media,
-            border: Border {
-                radius: theme::t().radius.row.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        }
+/// A lyric row: only hover shows here, the active line's highlight comes from the marker.
+fn lyric_style(_t: &Theme, status: button::Status) -> button::Style {
+    let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+    button::Style {
+        background: hovered
+            .then(|| Background::Color(theme::with_alpha(theme::t().on_media, 0.07))),
+        text_color: theme::t().on_media,
+        border: Border {
+            radius: theme::t().radius.row.into(),
+            ..Border::default()
+        },
+        ..Default::default()
     }
 }
 

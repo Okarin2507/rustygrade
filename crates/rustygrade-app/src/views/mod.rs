@@ -75,20 +75,24 @@ pub(crate) fn flyout_menu<'a>(
             .into()
         })
         .collect();
-    opaque(
-        container(column(entries))
-            .padding(4)
-            .width(width)
-            .style(|_t| container::Style {
-                background: Some(Background::Color(theme::t().raised)),
-                border: theme::surface_border(theme::t().line_strong, theme::t().radius.menu),
-                shadow: iced::Shadow {
-                    color: theme::with_alpha(theme::t().shadow, 0.6),
-                    offset: iced::Vector::new(0.0, 8.0),
-                    blur_radius: 24.0,
-                },
-                ..Default::default()
-            }),
+    crate::motion::enter(
+        "flyout",
+        crate::motion::MENU_OPEN,
+        opaque(
+            container(column(entries))
+                .padding(4)
+                .width(width)
+                .style(|_t| container::Style {
+                    background: Some(Background::Color(theme::t().raised)),
+                    border: theme::surface_border(theme::t().line_strong, theme::t().radius.menu),
+                    shadow: iced::Shadow {
+                        color: theme::with_alpha(theme::t().shadow, 0.6),
+                        offset: iced::Vector::new(0.0, 8.0),
+                        blur_radius: 24.0,
+                    },
+                    ..Default::default()
+                }),
+        ),
     )
 }
 
@@ -139,9 +143,29 @@ fn view_drop_overlay<'a>(accent: Color) -> Element<'a, Message> {
     opaque(overlay)
 }
 
+/// The place of the shown page in the top navigation, left to right (page switches slide by it).
+fn nav_order(app: &App, shown: Tab) -> i32 {
+    match shown {
+        Tab::Library | Tab::NowPlaying => match app.library_mode {
+            crate::LibraryMode::Albums => 0,
+            crate::LibraryMode::Tracks => 1,
+            crate::LibraryMode::Artists => 2,
+        },
+        Tab::Playlists => 3,
+        Tab::Search => 4,
+        Tab::Settings => 5,
+    }
+}
+
 pub fn render_app(app: &App) -> Element<'_, Message> {
     let accent = theme::t().accent;
     let shown = app.shown_tab();
+    let order = nav_order(app, shown);
+    // The header only changes between tabs (the library's three views share one).
+    let header_order = match shown {
+        Tab::Library | Tab::NowPlaying => 0,
+        _ => order,
+    };
     let body = match shown {
         Tab::Library | Tab::NowPlaying => library::view_library(app, accent),
         Tab::Playlists => {
@@ -154,6 +178,7 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
         Tab::Search => crate::pages::search_page(app, accent),
         Tab::Settings => settings::view_settings(app),
     };
+    let body = crate::motion::page("page", order as u64, order, theme::t().background, body);
 
     let full_bleed = match shown {
         Tab::Library => {
@@ -204,12 +229,18 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
             )
         } else {
             column![
-                container(library::view_header(app)).padding(Padding {
-                    top: 14.0,
-                    right: 16.0,
-                    bottom: 0.0,
-                    left: 16.0,
-                }),
+                crate::motion::page(
+                    "page-header",
+                    header_order as u64,
+                    header_order,
+                    theme::t().background,
+                    container(library::view_header(app)).padding(Padding {
+                        top: 16.0,
+                        right: 16.0,
+                        bottom: 0.0,
+                        left: 16.0,
+                    }),
+                ),
                 container(body)
                     .padding(Padding {
                         top: 0.0,
@@ -291,12 +322,13 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
                 .height(Length::Fill)
                 .align_x(Alignment::End)
                 .padding(Padding {
-                    top: if app.settings.show_titlebar {
-                        84.0
-                    } else {
-                        52.0
-                    },
-                    right: 132.0,
+                    top: topbar::TOPBAR_HEIGHT
+                        + if app.settings.show_titlebar {
+                            32.0
+                        } else {
+                            0.0
+                        },
+                    right: 142.0,
                     bottom: 0.0,
                     left: 0.0,
                 })

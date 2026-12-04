@@ -283,6 +283,17 @@ impl App {
                 }
                 Task::none()
             }
+            Message::ShuffleDetail(ctx) => {
+                let tracks = self.detail_tracks(&ctx);
+                if !tracks.is_empty() {
+                    let _ = self.cmd_tx.send(ControllerCommand::PlayTrackList {
+                        tracks,
+                        start_index: None,
+                        shuffle: Some(true),
+                    });
+                }
+                Task::none()
+            }
             Message::QueueDetail(ctx) => {
                 let tracks = self.detail_tracks(&ctx);
                 if !tracks.is_empty() {

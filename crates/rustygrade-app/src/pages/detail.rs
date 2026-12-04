@@ -248,8 +248,8 @@ pub fn detail_page<'a>(
     let mut meta = row![].spacing(16).align_y(Alignment::Center);
     if let Some(a) = &spec.artist {
         let label = row![
-            icons::icon("user", 12.0, theme::t().text_strong),
-            text(fit(a, 420.0, 12.0).into_owned()).size(12),
+            icons::icon("user", 15.0, theme::t().text_strong),
+            text(fit(a, 420.0, 14.0).into_owned()).size(14),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
@@ -269,15 +269,20 @@ pub fn detail_page<'a>(
     if let Some(y) = spec.year.filter(|y| *y > 0) {
         meta = meta
             .push(dot())
-            .push(text(y.to_string()).size(12).color(theme::t().text_dim));
+            .push(text(y.to_string()).size(14).color(theme::t().text_dim));
     }
     if let Some(q) = spec.quality {
         meta = meta
             .push(dot())
-            .push(text(q).size(12).color(theme::t().text_dim));
+            .push(text(q).size(14).color(theme::t().text_dim));
     }
     if let Some(m) = &spec.meta_text {
-        meta = meta.push(text(m.clone()).size(12).font(bold()).color(theme::t().text_strong));
+        meta = meta.push(
+            text(m.clone())
+                .size(14)
+                .font(bold())
+                .color(theme::t().text_strong),
+        );
     }
 
     let rule = row![
@@ -297,15 +302,15 @@ pub fn detail_page<'a>(
     let chip_row = row![
         container(
             text(theme::hud(spec.chip).into_owned())
-                .size(theme::t().pick(9.0, 11.0))
+                .size(theme::t().pick(11.0, 12.0))
                 .font(bold())
                 .color(theme::t().positive),
         )
         .padding(Padding {
-            top: 3.0,
-            right: 8.0,
-            bottom: 1.0,
-            left: 8.0
+            top: 4.0,
+            right: 10.0,
+            bottom: 2.0,
+            left: 10.0
         })
         .style(|_t| container::Style {
             background: Some(Background::Color(theme::with_alpha(theme::t().positive, 0.10))),
@@ -321,7 +326,7 @@ pub fn detail_page<'a>(
         .width(Length::Fill)
         .padding([0, 12]),
         text(crate::views::fmt_tracks(track_count))
-            .size(theme::t().pick(10.0, 12.0))
+            .size(theme::t().pick(12.0, 14.0))
             .color(theme::t().active),
     ]
     .align_y(Alignment::Center);
@@ -333,9 +338,9 @@ pub fn detail_page<'a>(
 
     let has_tracks = track_count > 0;
     let play = button(
-        container(icons::icon("play", 20.0, theme::t().on_primary))
-            .width(48)
-            .height(40)
+        container(icons::icon("play", 24.0, theme::t().on_primary))
+            .width(64)
+            .height(52)
             .align_x(Alignment::Center)
             .align_y(Alignment::Center),
     )
@@ -358,12 +363,26 @@ pub fn detail_page<'a>(
     .on_press_maybe(has_tracks.then(|| Message::PlayDetail(spec.ctx.clone(), None)));
     let mut actions = row![
         play,
-        button(icons::icon("listmusic", 26.0, theme::t().text_dim))
-            .padding(6)
-            .style(theme::bare_button_style())
-            .on_press_maybe(has_tracks.then(|| Message::QueueDetail(spec.ctx.clone()))),
+        crate::views::orbit_tooltip(
+            button(icons::icon("shuffle", 26.0, theme::t().text_dim))
+                .padding(8)
+                .style(theme::bare_button_style())
+                .on_press_maybe(has_tracks.then(|| Message::ShuffleDetail(spec.ctx.clone()))),
+            "SHUFFLE PLAY".to_owned(),
+            theme::t().positive,
+            iced::widget::tooltip::Position::Bottom,
+        ),
+        crate::views::orbit_tooltip(
+            button(icons::icon("listmusic", 26.0, theme::t().text_dim))
+                .padding(8)
+                .style(theme::bare_button_style())
+                .on_press_maybe(has_tracks.then(|| Message::QueueDetail(spec.ctx.clone()))),
+            "ADD TO QUEUE".to_owned(),
+            theme::t().positive,
+            iced::widget::tooltip::Position::Bottom,
+        ),
     ]
-    .spacing(24)
+    .spacing(16)
     .align_y(Alignment::Center);
     if let Some(extra) = spec.extra {
         actions = actions.push(extra);
@@ -379,7 +398,7 @@ pub fn detail_page<'a>(
             row![
                 motion::hover_icon(
                     icons::handle("arrowleft"),
-                    14.0,
+                    17.0,
                     back_dim,
                     theme::t().text_strong,
                     150,
@@ -389,13 +408,15 @@ pub fn detail_page<'a>(
                     back_dim,
                     theme::t().text_strong,
                     150,
-                    text(theme::hud(app.back_label())).size(theme::t().pick(10.0, 12.0)).font(bold())
+                    text(theme::hud(app.back_label()))
+                        .size(theme::t().pick(13.0, 14.0))
+                        .font(bold())
                 ),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
         ))
-        .padding([4, 8])
+        .padding([7, 10])
         .style(theme::bare_button_style())
         .on_press(Message::Back),
     );
@@ -427,9 +448,13 @@ pub fn detail_page<'a>(
 
     let mut head_cols = row![
         space::horizontal().width(2),
-        container(text("#").size(theme::t().pick(10.0, 12.0)).color(theme::t().text_mute))
-            .width(48)
-            .align_x(Alignment::Center)
+        container(
+            text("#")
+                .size(theme::t().pick(12.0, 13.0))
+                .color(theme::t().text_mute)
+        )
+        .width(48)
+        .align_x(Alignment::Center)
     ]
     .spacing(12)
     .align_y(Alignment::Center);
@@ -442,15 +467,19 @@ pub fn detail_page<'a>(
                 theme::hud("OPERATION_LOG"),
                 std::borrow::Cow::Borrowed("Track"),
             ))
-                .size(theme::t().pick(10.0, 12.0))
-                .color(theme::t().text_mute)
-                .width(Length::Fill),
+            .size(theme::t().pick(12.0, 13.0))
+            .color(theme::t().text_mute)
+            .width(Length::Fill),
         )
         .push(space::horizontal().width(58))
         .push(
-            container(text(theme::hud("DURATION")).size(theme::t().pick(10.0, 12.0)).color(theme::t().text_mute))
-                .width(76)
-                .align_x(Alignment::Center),
+            container(
+                text(theme::hud("DURATION"))
+                    .size(theme::t().pick(12.0, 13.0))
+                    .color(theme::t().text_mute),
+            )
+            .width(76)
+            .align_x(Alignment::Center),
         );
     let columns = container(head_cols)
         .padding([8, 0])

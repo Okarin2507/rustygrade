@@ -935,6 +935,7 @@ impl App {
             | Message::DetailScrolled(_)
             | Message::RestoreLibScroll
             | Message::PlayDetail(..)
+            | Message::ShuffleDetail(_)
             | Message::QueueDetail(_)
             | Message::PlaySearchTrack(_)
             | Message::PlayAlbum(_)

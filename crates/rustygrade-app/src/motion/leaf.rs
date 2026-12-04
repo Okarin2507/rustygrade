@@ -230,6 +230,12 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for TranslateY<'_, Me
         viewport: &Rectangle,
     ) {
         let child = &tree.children[0];
+        if self.dy.abs() < 0.05 {
+            self.content
+                .as_widget()
+                .draw(child, renderer, theme, style, layout, cursor, viewport);
+            return;
+        }
         renderer.with_translation(Vector::new(0.0, self.dy), |r| {
             self.content
                 .as_widget()
@@ -238,14 +244,12 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for TranslateY<'_, Me
     }
 }
 
-/// Translates `content` vertically during draw without altering its layout bounds.
+/// Translates `content` vertically during draw without altering its layout bounds. Always wraps,
+/// even at rest: a wrapper that came and went with the motion would rebuild the content's state.
 pub fn translate_y<'a, Message: 'a>(
     dy: f32,
     content: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    if dy.abs() < 0.05 {
-        return content.into();
-    }
     Element::new(TranslateY {
         dy,
         content: content.into(),

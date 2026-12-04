@@ -23,6 +23,8 @@ const FADE: Duration = Duration::from_millis(220);
 const MIN_SHOWN: Duration = Duration::from_millis(180);
 /// Material's pressed state layer.
 const PRESSED_ALPHA: f32 = 0.12;
+/// Material's state-layer change (hover in/out, enable/disable): the colors cross-fade this long.
+const STATE_FADE: Duration = Duration::from_millis(150);
 
 type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
@@ -198,10 +200,91 @@ fn keep_inside(p: Point, size: Size, own: [f32; 4], q: f32) -> Point {
     p
 }
 
+/// A cross-fade between the styles of two statuses.
+#[derive(Debug, Clone, Copy)]
+struct StatusFade {
+    from: Status,
+    to: Status,
+    start: Instant,
+}
+
+impl StatusFade {
+    fn amount(&self, now: Instant) -> f32 {
+        progress(self.start, now, STATE_FADE, Ease::Linear)
+    }
+
+    fn running(&self, now: Instant) -> bool {
+        enabled() && self.from != self.to && now.saturating_duration_since(self.start) < STATE_FADE
+    }
+
+    /// Heads for `to` from wherever the fade is at `now`; turning back midway reverses it.
+    fn retarget(self, to: Status, now: Instant) -> Self {
+        if to == self.to {
+            return self;
+        }
+        if to == self.from && self.running(now) {
+            let left = STATE_FADE.saturating_sub(now.saturating_duration_since(self.start));
+            return Self {
+                from: self.to,
+                to,
+                start: now.checked_sub(left).unwrap_or(now),
+            };
+        }
+        Self {
+            from: self.to,
+            to,
+            start: now,
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 struct State {
     is_pressed: bool,
     ripple: Option<Ripple>,
+    fade: Option<StatusFade>,
+}
+
+fn mix_background(a: Option<Background>, b: Option<Background>, t: f32) -> Option<Background> {
+    let color = |bg: Option<Background>| match bg {
+        None => Some(Color::TRANSPARENT),
+        Some(Background::Color(c)) => Some(c),
+        Some(_) => None,
+    };
+    match (color(a), color(b)) {
+        (Some(x), Some(y)) => {
+            // A see-through end keeps the other's hue, so it fades instead of passing through black.
+            let x = if x.a == 0.0 { Color { a: 0.0, ..y } } else { x };
+            let y = if y.a == 0.0 { Color { a: 0.0, ..x } } else { y };
+            Some(Background::Color(super::lerp_color(x, y, t)))
+        }
+        _ => b,
+    }
+}
+
+/// The style partway (`t`) from `a` to `b`.
+fn mix_style(a: Style, b: Style, t: f32) -> Style {
+    let edge = |c: Color, w: f32, other: Color| {
+        if w == 0.0 {
+            Color { a: 0.0, ..other }
+        } else {
+            c
+        }
+    };
+    Style {
+        background: mix_background(a.background, b.background, t),
+        text_color: super::lerp_color(a.text_color, b.text_color, t),
+        border: Border {
+            color: super::lerp_color(
+                edge(a.border.color, a.border.width, b.border.color),
+                edge(b.border.color, b.border.width, a.border.color),
+                t,
+            ),
+            width: lerp(a.border.width, b.border.width, t),
+            radius: b.border.radius,
+        },
+        ..b
+    }
 }
 
 impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Button<'a, Message> {
@@ -359,8 +442,25 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Button<'a, Me
         } else {
             Status::Active
         };
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
             self.status = Some(current);
+            if crate::theme::t().is_material() && enabled() {
+                let fade = match state.fade {
+                    Some(f) => f.retarget(current, *now),
+                    // First sight: already there.
+                    None => StatusFade {
+                        from: current,
+                        to: current,
+                        start: *now,
+                    },
+                };
+                state.fade = Some(fade);
+                if fade.running(*now) {
+                    shell.request_redraw_at(RedrawRequest::At(*now + FRAME));
+                }
+            } else {
+                state.fade = None;
+            }
         } else if self.status.is_some_and(|status| status != current) {
             shell.request_redraw();
         }
@@ -377,11 +477,17 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, Renderer> for Button<'a, Me
         viewport: &Rectangle,
     ) {
         let bounds = layout.bounds();
-        let style = (self.style)(theme, self.status.unwrap_or(Status::Disabled));
-        if style.background.is_some()
-            || style.border.width > 0.0
-            || style.shadow.color.a > 0.0
+        let status = self.status.unwrap_or(Status::Disabled);
+        let mut style = (self.style)(theme, status);
+        if let Some(fade) = tree.state.downcast_ref::<State>().fade
+            && fade.to == status
         {
+            let now = Instant::now();
+            if fade.running(now) {
+                style = mix_style((self.style)(theme, fade.from), style, fade.amount(now));
+            }
+        }
+        if style.background.is_some() || style.border.width > 0.0 || style.shadow.color.a > 0.0 {
             renderer.fill_quad(
                 Quad {
                     bounds,
@@ -561,6 +667,51 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn status_fade_reverses_from_where_it_is() {
+        let _lock = crate::motion::tests::ENABLED_TEST_LOCK.lock().unwrap();
+        let _on = crate::motion::tests::with_enabled(true);
+        let t0 = Instant::now();
+        let f = StatusFade {
+            from: Status::Active,
+            to: Status::Active,
+            start: t0,
+        };
+        let hover = f.retarget(Status::Hovered, t0);
+        assert_eq!((hover.from, hover.to), (Status::Active, Status::Hovered));
+        // Leaving a third of the way in: the way back starts two thirds done.
+        let at = t0 + STATE_FADE / 3;
+        let back = hover.retarget(Status::Active, at);
+        assert_eq!((back.from, back.to), (Status::Hovered, Status::Active));
+        let done = at.saturating_duration_since(back.start);
+        assert!(
+            done >= STATE_FADE * 2 / 3 - Duration::from_millis(1),
+            "{done:?}"
+        );
+        assert_eq!(back.retarget(Status::Active, at).start, back.start);
+    }
+
+    #[test]
+    fn mixed_styles_fade_from_transparent_without_darkening() {
+        let red = Color::from_rgb(1.0, 0.0, 0.0);
+        let a = Style {
+            background: None,
+            ..Style::default()
+        };
+        let b = Style {
+            background: Some(Background::Color(red)),
+            ..Style::default()
+        };
+        let Some(Background::Color(mid)) = mix_style(a, b, 0.5).background else {
+            panic!("expected a color");
+        };
+        assert!(
+            (mid.r - 1.0).abs() < 1e-6 && (mid.a - 0.5).abs() < 1e-6,
+            "{mid:?}"
+        );
+        assert_eq!(mix_style(a, b, 1.0).background, b.background);
     }
 
     #[test]

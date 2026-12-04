@@ -720,6 +720,7 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
             }),
     );
 
+    let card = crate::motion::enter("context-menu", crate::motion::MENU_OPEN, card);
     let placed = container(card)
         .width(Length::Fill)
         .height(Length::Fill)

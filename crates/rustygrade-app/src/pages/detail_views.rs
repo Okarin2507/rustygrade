@@ -38,12 +38,12 @@ pub fn album_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Messa
                 theme::t().text_dim
             }
         ))
-        .padding(6)
+        .padding(8)
         .style(theme::bare_button_style())
         .on_press(Message::ToggleLikeDetail(ctx_for_like)),
         context_menu::left_trigger(
             button(icons::icon("more", 26.0, theme::t().text_dim))
-                .padding(6)
+                .padding(8)
                 .style(theme::bare_button_style())
                 .on_press(Message::Noop),
             move |pos| Message::OpenDetailMenu(DetailCtx::Album(k_menu.clone()), pos),
@@ -206,7 +206,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         PlaylistView::Liked => {
             let extra: Element<'a, Message> = context_menu::left_trigger(
                 button(icons::icon("more", 26.0, theme::t().text_dim))
-                    .padding(6)
+                    .padding(8)
                     .style(theme::bare_button_style())
                     .on_press(Message::Noop),
                 move |pos| Message::OpenDetailMenu(DetailCtx::Playlist(PlaylistView::Liked), pos),
@@ -241,7 +241,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                         theme::t().text_dim
                     }
                 ))
-                .padding(6)
+                .padding(8)
                 .style(theme::bare_button_style())
                 .on_press_maybe(can_like.then_some(Message::ToggleLikeDetail(like_ctx))),
                 context_menu::left_trigger(
@@ -258,11 +258,11 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                     .style(theme::input_style)
                     .on_input(Message::RenamePlaylistInput)
                     .on_submit(Message::RenamePlaylistSubmit(id))
-                    .size(12)
-                    .padding([6, 8])
-                    .width(160),
-                button(text(theme::hud("RENAME")).size(theme::t().pick(10.0, 12.0)))
-                    .padding([7, 10])
+                    .size(14)
+                    .padding([9, 12])
+                    .width(200),
+                button(text(theme::hud("RENAME")).size(theme::t().pick(13.0, 14.0)))
+                    .padding([10, 16])
                     .style(theme::ghost_button_style(false))
                     .on_press(Message::RenamePlaylistSubmit(id)),
             ]

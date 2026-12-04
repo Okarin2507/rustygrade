@@ -36,6 +36,8 @@ pub enum Message {
     OpenArtist(String),
     SetSearchTab(SearchTab),
     PlayDetail(pages::DetailCtx, Option<usize>),
+    /// Plays the whole page (album, artist, playlist) shuffled.
+    ShuffleDetail(pages::DetailCtx),
     /// A track row was lifted on this page (its index in the list shown).
     ReorderLift(pages::DetailCtx, usize),
     /// The lifted row was dropped: `(from, to)`, or `None` when it went back.

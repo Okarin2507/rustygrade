@@ -76,6 +76,7 @@ impl App {
                     go(Message::SelectAlbum(crate::AlbumKey::from_album(a)));
                 }
             }
+            "play" => go(Message::PlayAllLibrary),
             "queue" => go(Message::ToggleQueuePanel),
             "pladd" => go(Message::TogglePlaylistAddPanel),
             "eq" => go(Message::ToggleAudioPanel),
@@ -232,6 +233,17 @@ impl App {
                 }
             }
             "hold" => {}
+            // Window widths: the narrowest allowed, and a wide one
+            "narrow" | "wide" => {
+                if let Some(id) = self.main_window {
+                    let size = if step == "narrow" {
+                        iced::Size::new(900.0, 700.0)
+                    } else {
+                        iced::Size::new(1440.0, 880.0)
+                    };
+                    tasks.push(window::resize(id, size));
+                }
+            }
             // Hold-and-drag on a playlist / unnumbered album: lift row 1 (after the hold time),
             // move it down two rows, drop it.
             "dragpress" => go(Message::ShotDrag(crate::reorder::dev::Act::Press(1))),
@@ -268,9 +280,9 @@ impl App {
             }
             // A fake pointer for hover transitions: over the first library card's cover, the Back
             // button, the logo, or nowhere.
-            "hovercard" => go(Message::ShotHover(Some(iced::Point::new(150.0, 230.0)))),
-            "hoverplay" => go(Message::ShotHover(Some(iced::Point::new(300.0, 355.0)))),
-            "hoverback" => go(Message::ShotHover(Some(iced::Point::new(60.0, 110.0)))),
+            "hovercard" => go(Message::ShotHover(Some(iced::Point::new(150.0, 252.0)))),
+            "hoverplay" => go(Message::ShotHover(Some(iced::Point::new(300.0, 377.0)))),
+            "hoverback" => go(Message::ShotHover(Some(iced::Point::new(60.0, 121.0)))),
             "hoverlogo" => go(Message::ShotHover(Some(iced::Point::new(80.0, 20.0)))),
             "unhover" => go(Message::ShotHover(None)),
             "fs" => go(Message::SelectTab(Tab::NowPlaying)),

@@ -269,17 +269,17 @@ impl<M> canvas::Program<M> for VolumeMeterCanvas {
 pub(super) fn title_block<'a>(label: &str) -> Element<'a, Message> {
     if theme::t().is_material() {
         return text(theme::tracked(label))
-            .size(22)
+            .size(26)
             .color(theme::t().text_strong)
             .into();
     }
     row![
         container(space::horizontal())
             .width(4)
-            .height(24)
+            .height(26)
             .style(theme::fill_style(theme::t().warm)),
         text(theme::tracked(label))
-            .size(20)
+            .size(22)
             .font(bold())
             .color(theme::t().text_strong),
     ]

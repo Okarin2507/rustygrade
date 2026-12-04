@@ -8,6 +8,11 @@ use crate::library_view::{SortField, SortOrder};
 use crate::smooth_scroll::smooth;
 use crate::{AlbumKey, App, LibraryMode, Message, Tab, context_menu, icons, motion, pages, theme};
 
+/// The page header's row (action buttons, title) and its buttons' label size and padding.
+const HEADER_HEIGHT: f32 = 40.0;
+const BTN_TEXT: f32 = 13.0;
+const BTN_PAD: [u16; 2] = [10, 18];
+
 pub(super) fn view_header(app: &App) -> Element<'_, Message> {
     let tab = app.shown_tab();
     match tab {
@@ -25,23 +30,26 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                 row![
                     icons::icon(
                         "play",
-                        11.0,
+                        15.0,
                         if has_tracks {
                             theme::t().on_primary
                         } else {
                             theme::t().text_mute
                         },
                     ),
-                    text(theme::hud("PLAY ALL")).size(10).font(bold()).color(if has_tracks {
-                        theme::t().on_primary
-                    } else {
-                        theme::t().text_mute
-                    }),
+                    text(theme::hud("PLAY ALL"))
+                        .size(BTN_TEXT)
+                        .font(bold())
+                        .color(if has_tracks {
+                            theme::t().on_primary
+                        } else {
+                            theme::t().text_mute
+                        }),
                 ]
-                .spacing(6)
+                .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 12])
+            .padding(BTN_PAD)
             .style(move |_t, st| {
                 let hot = has_tracks && matches!(st, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
@@ -70,54 +78,60 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                 row![
                     icons::icon(
                         "shuffle",
-                        12.0,
+                        16.0,
                         if has_tracks {
                             theme::t().positive
                         } else {
                             theme::t().text_mute
                         },
                     ),
-                    text(theme::hud("SHUFFLE")).size(10).font(bold()).color(if has_tracks {
-                        theme::t().text
-                    } else {
-                        theme::t().text_mute
-                    }),
+                    text(theme::hud("SHUFFLE"))
+                        .size(BTN_TEXT)
+                        .font(bold())
+                        .color(if has_tracks {
+                            theme::t().text
+                        } else {
+                            theme::t().text_mute
+                        }),
                 ]
-                .spacing(6)
+                .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 12])
+            .padding(BTN_PAD)
             .style(outline_button_style(false))
             .on_press_maybe(has_tracks.then_some(Message::ShufflePlayLibrary));
 
             let sort_btn = button(
                 row![
-                    icons::icon("filter", 12.0, theme::t().text_dim),
-                    text(theme::hud(format!("SORT: {}", app.library_sort.field().label())))
-                        .size(10)
-                        .color(theme::t().text),
-                    icons::icon("chevrondown", 11.0, theme::t().text_dim),
+                    icons::icon("filter", 16.0, theme::t().text_dim),
+                    text(theme::hud(format!(
+                        "SORT: {}",
+                        app.library_sort.field().label()
+                    )))
+                    .size(BTN_TEXT)
+                    .color(theme::t().text),
+                    icons::icon("chevrondown", 14.0, theme::t().text_dim),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 12])
+            .padding(BTN_PAD)
             .style(outline_button_style(app.sort_menu_open))
             .on_press(Message::ToggleSortMenu);
 
             let order_btn = orbit_tooltip(
                 button(
                     row![
-                        icons::icon(order_icon, 12.0, theme::t().positive),
+                        icons::icon(order_icon, 16.0, theme::t().positive),
                         text(theme::hud(app.library_sort.order().label()))
-                            .size(10)
+                            .size(BTN_TEXT)
                             .font(bold())
                             .color(theme::t().text),
                     ]
-                    .spacing(6)
+                    .spacing(8)
                     .align_y(Alignment::Center),
                 )
-                .padding([6, 10])
+                .padding(BTN_PAD)
                 .style(outline_button_style(false))
                 .on_press(Message::ToggleSortOrder),
                 order_tip.to_owned(),
@@ -125,48 +139,54 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                 tooltip::Position::Bottom,
             );
 
-            row![play_all, shuffle_btn, space::horizontal(), sort_btn, order_btn]
-                .spacing(8)
-                .align_y(Alignment::Center)
-                .height(28)
-                .into()
+            row![
+                play_all,
+                shuffle_btn,
+                space::horizontal(),
+                sort_btn,
+                order_btn
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center)
+            .height(HEADER_HEIGHT)
+            .into()
         }
         Tab::Playlists => {
             let custom_n = app.collections.playlists.len();
             let smart_n = app.collections.smart.as_deref().map_or(0, |s| s.len());
             let new_btn = button(
                 row![
-                    icons::icon("plus", 12.0, theme::t().warm),
-                    text(theme::hud("NEW PLAYLIST")).size(10).font(bold()),
+                    icons::icon("plus", 16.0, theme::t().warm),
+                    text(theme::hud("NEW PLAYLIST")).size(BTN_TEXT).font(bold()),
                 ]
-                .spacing(6)
+                .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 10])
+            .padding(BTN_PAD)
             .style(outline_button_style(false))
             .on_press(Message::ToggleCreatePlaylist(true));
 
             let smart_btn = button(
                 row![
-                    icons::icon("plus", 12.0, theme::t().positive),
-                    text(theme::hud("NEW SMART")).size(10).font(bold()),
+                    icons::icon("plus", 16.0, theme::t().positive),
+                    text(theme::hud("NEW SMART")).size(BTN_TEXT).font(bold()),
                 ]
-                .spacing(6)
+                .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 10])
+            .padding(BTN_PAD)
             .style(outline_button_style(false))
             .on_press(Message::NewSmartPlaylist);
 
             let import_btn = button(
                 row![
-                    icons::icon("download", 12.0, theme::t().text_dim),
-                    text(theme::hud("IMPORT")).size(10).font(bold()),
+                    icons::icon("download", 16.0, theme::t().text_dim),
+                    text(theme::hud("IMPORT")).size(BTN_TEXT).font(bold()),
                 ]
-                .spacing(6)
+                .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding([6, 10])
+            .padding(BTN_PAD)
             .style(outline_button_style(false))
             .on_press(Message::ImportPlaylistPick);
 
@@ -177,21 +197,21 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
                 import_btn,
                 space::horizontal(),
                 text(theme::hud(format!("{custom_n} CUSTOM · {smart_n} SMART")))
-                    .size(10)
+                    .size(12)
                     .color(theme::t().text_mute),
             ]
             .spacing(10)
             .align_y(Alignment::Center)
-            .height(28)
+            .height(HEADER_HEIGHT)
             .into()
         }
         Tab::Search => row![title_block("SEARCH")]
             .align_y(Alignment::Center)
-            .height(28)
+            .height(HEADER_HEIGHT)
             .into(),
         Tab::Settings => row![title_block("SYSTEM_SETTINGS")]
             .align_y(Alignment::Center)
-            .height(28)
+            .height(HEADER_HEIGHT)
             .into(),
     }
 }
@@ -214,10 +234,10 @@ pub(super) fn view_library(app: &App, accent: Color) -> Element<'_, Message> {
                     .on_press(Message::ToggleSortMenu),
             ))
             .push(
-                container(flyout_menu(items, 168.0))
+                container(flyout_menu(items, 188.0))
                     .width(Length::Fill)
                     .align_x(Alignment::End)
-                    .padding(Padding::ZERO.right(82.0)),
+                    .padding(Padding::ZERO.right(100.0)),
             );
     }
     layers.into()
@@ -272,18 +292,22 @@ fn tracks_list(app: &App, accent: Color) -> Element<'_, Message> {
     let head_cols = container(
         row![
             space::horizontal().width(2),
-            container(text("#").size(10).color(theme::t().text_mute))
+            container(text("#").size(12).color(theme::t().text_mute))
                 .width(48)
                 .align_x(Alignment::Center),
             space::horizontal().width(42),
             text(theme::hud("TRACK"))
-                .size(10)
+                .size(12)
                 .color(theme::t().text_mute)
                 .width(Length::Fill),
             space::horizontal().width(58),
-            container(text(theme::hud("DURATION")).size(10).color(theme::t().text_mute))
-                .width(76)
-                .align_x(Alignment::Center),
+            container(
+                text(theme::hud("DURATION"))
+                    .size(12)
+                    .color(theme::t().text_mute)
+            )
+            .width(76)
+            .align_x(Alignment::Center),
         ]
         .spacing(12)
         .align_y(Alignment::Center),

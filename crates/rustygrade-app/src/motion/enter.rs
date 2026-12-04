@@ -19,6 +19,9 @@ pub enum Fade {
     Cover(Color),
     /// A dimming layer of this color drawn under the content, its alpha rising from 0.
     Scrim(Color),
+    /// Unrolled from the top edge down (Material's menu opening): for content floating over
+    /// anything, where no solid color is there to fade from.
+    Reveal,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -113,7 +116,13 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Enter<'_, Message
                 if seq > entry.last_seen + 2
                     && now.saturating_duration_since(entry.last_seen_at) >= ABSENCE
                 {
-                    entry.start = *now;
+                    // Part of a page switch, which already moves the whole page in.
+                    entry.start = if super::page::switched_at(*now) {
+                        now.checked_sub(Duration::from_millis(self.spec.dur_ms))
+                            .unwrap_or(*now)
+                    } else {
+                        *now
+                    };
                 }
                 entry.last_seen = seq;
                 entry.last_seen_at = *now;
@@ -186,6 +195,27 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for Enter<'_, Message
             return;
         }
         let dy = self.spec.dy * (1.0 - v);
+        if let Fade::Reveal = self.spec.fade {
+            // Room for the content's own shadow at the sides and the top.
+            const SHADOW: f32 = 32.0;
+            let b = layout.bounds();
+            let shown = Rectangle {
+                x: b.x - SHADOW,
+                y: b.y - SHADOW,
+                width: b.width + 2.0 * SHADOW,
+                height: SHADOW + b.height * v,
+            };
+            if let Some(clip) = shown.intersection(viewport) {
+                renderer.with_layer(clip, |r| {
+                    r.with_translation(Vector::new(0.0, dy), |r| {
+                        self.content
+                            .as_widget()
+                            .draw(child, r, theme, style, layout, cursor, viewport);
+                    });
+                });
+            }
+            return;
+        }
         renderer.with_translation(Vector::new(0.0, dy), |r| {
             self.content
                 .as_widget()
