@@ -65,7 +65,7 @@ pub use scanner::{PrunePolicy, ScanOptions, ScanPhase, ScanProgress, ScanResult,
 pub use session::{SessionState, SessionStore};
 pub use settings::{
     AppSettings, ColorSchemePref, DirectVolumeBridge, DisplayBackend, GpuPreference,
-    LIBRARY_SORT_KEYS, PerformanceMode, UiTheme, canonical_library_sort,
+    LIBRARY_SORT_KEYS, UiTheme, canonical_library_sort,
 };
 pub use smart::{SmartField, SmartPlaylists};
 pub use stats::{PlayStat, PlayStats};

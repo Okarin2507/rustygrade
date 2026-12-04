@@ -2,7 +2,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use rustygrade_core::PerformanceMode;
 use tokio::sync::mpsc;
 use tracing::debug;
 use zbus::proxy::Builder as ProxyBuilder;
@@ -34,48 +33,37 @@ impl PowerProfile {
     }
 }
 
+/// What the system power profile allows the app: animations, playback polling, scan threads.
+/// It always follows the system (there is no in-app override); the user can still turn
+/// animations off themselves (Settings → Animations).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderTier {
-    pub effective_profile: PowerProfile,
-    pub fps_cap: u32,
     pub enable_animations: bool,
     pub poll_interval_ms: u64,
     pub scan_threads: usize,
 }
 
 impl RenderTier {
-    /// Fixed animation frame rate when animations are enabled; Power Saver disables animations (0 FPS).
+    /// Fixed animation frame rate when animations are enabled; Power Saver turns them off.
     pub const ANIMATION_FPS: u32 = 60;
 
-    pub fn resolve(mode: PerformanceMode, system: PowerProfile) -> Self {
-        let effective = match mode {
-            PerformanceMode::Auto => system,
-            PerformanceMode::Performance => PowerProfile::Performance,
-            PerformanceMode::PowerSaver => PowerProfile::PowerSaver,
-        };
-
+    pub fn resolve(system: PowerProfile) -> Self {
         let host_cpus = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
 
-        match effective {
+        match system {
             PowerProfile::Performance => Self {
-                effective_profile: effective,
-                fps_cap: Self::ANIMATION_FPS,
                 enable_animations: true,
                 poll_interval_ms: 200,
                 scan_threads: host_cpus.clamp(2, 8),
             },
             PowerProfile::Unknown => Self {
-                effective_profile: effective,
-                fps_cap: Self::ANIMATION_FPS,
                 enable_animations: true,
                 poll_interval_ms: 250,
                 scan_threads: (host_cpus / 2).clamp(2, 4),
             },
             PowerProfile::PowerSaver => Self {
-                effective_profile: effective,
-                fps_cap: 0,
                 enable_animations: false,
                 poll_interval_ms: 1000,
                 scan_threads: 2,
@@ -130,8 +118,8 @@ fn classify_cpu(platform: Option<&str>, epps: &[String], governors: &[(String, S
         })
 }
 
-/// The system profile the app follows in Auto mode: power-profiles-daemon's, or power saver
-/// whenever the CPU itself saves power.
+/// The system profile the app follows: power-profiles-daemon's, or power saver whenever the CPU
+/// itself saves power.
 fn effective(ppd: PowerProfile, cpu_saving: bool) -> PowerProfile {
     if cpu_saving {
         PowerProfile::PowerSaver
@@ -306,27 +294,17 @@ mod tests {
         ));
         assert!(!classify_cpu(None, &[], &[]));
 
-        let ps = RenderTier::resolve(PerformanceMode::Auto, PowerProfile::PowerSaver);
+        let ps = RenderTier::resolve(PowerProfile::PowerSaver);
         assert_eq!(
-            (ps.fps_cap, ps.enable_animations, ps.poll_interval_ms),
-            (0, false, 1000)
+            (ps.enable_animations, ps.poll_interval_ms, ps.scan_threads),
+            (false, 1000, 2)
         );
-
-        let forced_perf =
-            RenderTier::resolve(PerformanceMode::Performance, PowerProfile::PowerSaver);
+        let perf = RenderTier::resolve(PowerProfile::Performance);
+        assert_eq!((perf.enable_animations, perf.poll_interval_ms), (true, 200));
+        let fallback = RenderTier::resolve(PowerProfile::Unknown);
         assert_eq!(
-            (
-                forced_perf.effective_profile,
-                forced_perf.fps_cap,
-                forced_perf.enable_animations
-            ),
-            (PowerProfile::Performance, 60, true)
-        );
-
-        let fallback = RenderTier::resolve(PerformanceMode::Auto, PowerProfile::Unknown);
-        assert_eq!(
-            (fallback.effective_profile, fallback.fps_cap),
-            (PowerProfile::Unknown, 60)
+            (fallback.enable_animations, fallback.poll_interval_ms),
+            (true, 250)
         );
     }
 

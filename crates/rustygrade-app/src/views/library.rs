@@ -209,10 +209,36 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             .align_y(Alignment::Center)
             .height(HEADER_HEIGHT)
             .into(),
-        Tab::Settings => row![title_block("SYSTEM_SETTINGS")]
+        Tab::Settings => {
+            let section = |label: &'static str, icon: &'static str, s: crate::SettingsSection| {
+                let on = app.settings_section == s;
+                button(
+                    row![
+                        icons::icon(
+                            icon,
+                            15.0,
+                            if on { theme::t().on_active_container } else { theme::t().text_dim },
+                        ),
+                        text(theme::hud(label)).size(BTN_TEXT).font(bold()),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                )
+                .padding(BTN_PAD)
+                .style(theme::chip_style(on))
+                .on_press(Message::SetSettingsSection(s))
+            };
+            row![
+                title_block("SYSTEM_SETTINGS"),
+                space::horizontal(),
+                section("GENERAL", "settings", crate::SettingsSection::General),
+                section("EQUALIZER", "sliders", crate::SettingsSection::Equalizer),
+            ]
+            .spacing(10)
             .align_y(Alignment::Center)
             .height(HEADER_HEIGHT)
-            .into(),
+            .into()
+        }
     }
 }
 

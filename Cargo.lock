@@ -3510,6 +3510,7 @@ dependencies = [
  "rustygrade-audio",
  "rustygrade-core",
  "rustygrade-linux",
+ "tiny-skia",
  "tokio",
  "tracing",
  "tracing-subscriber",

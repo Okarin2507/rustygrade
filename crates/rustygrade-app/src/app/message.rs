@@ -4,12 +4,13 @@ use std::time::Instant;
 use iced::keyboard::{Key, Modifiers};
 use iced::{Point, window};
 use rustygrade_core::{
-    ColorSchemePref, SmartPlaylistData, Track, UiTheme, ZipArchiveSummary,
+    ColorSchemePref, PeqFilterType, SmartPlaylistData, Track, UiTheme, ZipArchiveSummary,
 };
 
 use super::types::{
-    AlbumKey, BridgeOption, DisplayOption, GpuOption, LibraryMode, PerfOption, PlaylistView,
-    ReplayGainChoice, SearchTab, SmartFieldOption, SmartOpOption, SmartSortOption, Tab, TagField,
+    AlbumKey, BridgeOption, DisplayOption, GpuOption, LibraryMode, PlaylistView,
+    ReplayGainChoice, SearchTab, SettingsSection, SmartFieldOption, SmartOpOption, SmartSortOption,
+    Tab, TagField,
 };
 use crate::controller::{ControllerEvent, DeviceOption, PlaylistExportTarget};
 use crate::cover_fetch;
@@ -50,7 +51,9 @@ pub enum Message {
     TogglePlaylistAddPanel,
     ToggleQueuePanel,
     ToggleAudioPanel,
-    SetAudioOutputTab(bool),
+    /// Opens Settings on its equalizer page (from the sound popup).
+    OpenEqualizer,
+    SetSettingsSection(SettingsSection),
     SetFsLyricsTab(bool),
     ShotStep(usize),
     ShotGo(usize),
@@ -202,7 +205,7 @@ pub enum Message {
     PeqAddBand,
     PeqRemoveBand(usize),
     PeqToggleBand(usize),
-    PeqCycleBandType(usize),
+    PeqSetBandType(usize, PeqFilterType),
     PeqDragBand {
         band: usize,
         freq: f64,
@@ -289,7 +292,6 @@ pub enum Message {
     CancelReplayGain,
     SetGpuPreference(GpuOption),
     SetDisplayBackend(DisplayOption),
-    SetPerformanceMode(PerfOption),
     SetUiTheme(UiTheme),
     SetColorScheme(ColorSchemePref),
     ToggleAnimations(bool),

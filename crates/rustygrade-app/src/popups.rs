@@ -1,5 +1,6 @@
-//! The two popups of the player bar, like the original's: QUEUE SYSTEM (current process, next sequence) and
-//! the sound popup with its EQUALIZER and OUTPUT tabs. Both sit above the bar at its right edge.
+//! The popups of the player bar, like the original's: QUEUE SYSTEM (current process, next sequence),
+//! quick add to playlist, and the sound popup (output, equalizer, ReplayGain, crossfade). They sit
+//! above the bar at its right edge.
 
 use iced::widget::{
     column, container, mouse_area, opaque, row, scrollable, space, stack, text, tooltip,
@@ -18,6 +19,8 @@ use crate::views::{bold, orbit_tooltip, orbit_tooltip_verbatim};
 use crate::{App, Message};
 
 const WIDTH: f32 = 320.0;
+/// The sound popup's one width.
+const SOUND_WIDTH: f32 = 380.0;
 /// Upcoming queue rows built at most (popup and full screen): large playlists can hold many tracks.
 pub const QUEUE_ROWS: usize = 50;
 
@@ -645,8 +648,21 @@ fn gain_cell_maybe<'a>(
     .into()
 }
 
-fn gain_cell<'a>(label: &'a str, selected: bool, msg: Message) -> Element<'a, Message> {
-    gain_cell_maybe(label, selected, Some(msg))
+fn gain_cell_owned<'a>(label: String, selected: bool, msg: Option<Message>) -> Element<'a, Message> {
+    button(
+        container(
+            text(theme::hud(label).into_owned())
+                .size(theme::t().pick(10.0, 12.0))
+                .wrapping(text::Wrapping::None),
+        )
+        .width(Length::Fill)
+        .align_x(Alignment::Center),
+    )
+    .width(Length::Fill)
+    .padding([9, 4])
+    .style(gain_style(selected, msg.is_none()))
+    .on_press_maybe(msg)
+    .into()
 }
 
 /// A section title on its band (C#: teal title, "///" at the right, hairlines above and below).
@@ -697,102 +713,48 @@ fn hint<'a>(
         .into()
 }
 
+/// The sound popup: one fixed width for everything (output, equalizer, ReplayGain, crossfade), so
+/// nothing jumps between sections. The full equalizer editor lives in Settings.
 fn audio_popup<'a>(app: &'a App, _accent: Color) -> Element<'a, Message> {
-    let tabs = row![
-        gain_cell(
-            "EQUALIZER",
-            !app.audio_output_tab,
-            Message::SetAudioOutputTab(false)
-        ),
-        gain_cell(
-            "OUTPUT",
-            app.audio_output_tab,
-            Message::SetAudioOutputTab(true)
-        ),
-    ];
-
-    let body: Element<'a, Message> = if app.audio_output_tab {
-        output_tab(app)
-    } else {
-        eq_tab(app)
-    };
-
-    // The equalizer bands take the plain wheel to step their gain, so that tab keeps the stock list
-    // (the smooth wrapper would claim the notch before the bands see it).
-    let body_list = scrollable(body)
-        .height(Length::Shrink)
-        .style(theme::scroll_style);
-    let body_list: Element<'a, Message> = if app.audio_output_tab {
-        smooth(body_list)
-    } else {
-        body_list.into()
-    };
-    let popup_w = if app.audio_output_tab {
-        WIDTH
-    } else {
-        crate::peq_ui::PEQ_POPUP_WIDTH.min((app.window_size.width - 32.0).max(WIDTH))
-    };
-    let max_h = (app.window_size.height - 150.0).clamp(320.0, 660.0);
-    // Material insets the tabs so their fills stay inside the rounded corners
-    let tabs = container(tabs).padding(theme::t().pick(0.0, 6.0));
-    container(column![tabs, body_list])
-        .width(popup_w)
-        .height(Length::Shrink)
-        .max_height(max_h)
-        .style(frame_style)
-        .into()
+    let body = column![
+        output_section(app),
+        eq_quick_section(app),
+        replaygain_section(app),
+        crossfade_section(app),
+    ]
+    .padding(Padding::ZERO.top(theme::t().pick(0.0, 6.0)));
+    let max_h = (app.window_size.height - 150.0).clamp(320.0, 700.0);
+    container(smooth(
+        scrollable(body)
+            .height(Length::Shrink)
+            .style(theme::scroll_style),
+    ))
+    .width(SOUND_WIDTH)
+    .height(Length::Shrink)
+    .max_height(max_h)
+    .style(frame_style)
+    .into()
 }
 
-fn eq_tab<'a>(app: &'a App) -> Element<'a, Message> {
+/// The equalizer at a glance: on/off, the profile and its curve, the built-in presets, and the way
+/// to the full editor.
+fn eq_quick_section<'a>(app: &'a App) -> Element<'a, Message> {
     let saved_on = app.settings.eq_enabled;
     let on = effective_eq_enabled(saved_on, app.direct_active);
-    let mut col = column![];
-    if app.direct_active {
-        let banner = if saved_on {
-            // The profile name is user metadata: it is worded here, not through `hud`
-            let name = theme::caps(&app.settings.peq_profile.name);
-            theme::t().pick(
-                format!(
-                    "BYPASSED BY BIT-PERFECT (SAVED: ON · {name}). EQ AND CROSSFADE RESTORE ON SHARED OUTPUT."
-                ),
-                format!(
-                    "Bypassed by bit-perfect (saved: on · {name}). EQ and crossfade restore on shared output."
-                ),
-            )
-        } else {
-            theme::hud(
-                "BYPASSED: DIRECT OUTPUT (BIT-PERFECT) PLAYS THE FILE AS IT IS. EQ AND CROSSFADE ARE LOCKED OFF.",
-            )
-            .into_owned()
-        };
-        col = col.push(
-            container(
-                text(banner)
-                    .size(theme::t().pick(9.0, 11.0))
-                    .font(bold())
-                    .color(theme::t().caution)
-                    .wrapping(text::Wrapping::Word),
-            )
-            .padding(Padding {
-                top: 8.0,
-                right: 12.0,
-                bottom: 0.0,
-                left: 12.0,
-            }),
-        );
-    }
+    let locked = app.direct_active;
+    let profile = &app.settings.peq_profile;
     let switch = button(
         container(
             text(theme::hud(if on { "ON" } else { "OFF" })).size(theme::t().pick(10.0, 12.0)),
         )
-            .align_y(Alignment::Center)
-            .height(Length::Fill),
+        .align_y(Alignment::Center)
+        .height(Length::Fill),
     )
-    .height(24)
-    .padding([0, 8])
-    .style(switch_style(on, app.direct_active))
-    .on_press_maybe((!app.direct_active).then_some(Message::SetEqEnabled(!saved_on)));
-    let state_right: Element<'a, Message> = if app.direct_active {
+    .height(26)
+    .padding([0, 10])
+    .style(switch_style(on, locked))
+    .on_press_maybe((!locked).then_some(Message::SetEqEnabled(!saved_on)));
+    let state_right: Element<'a, Message> = if locked {
         row![override_badge(), switch]
             .spacing(8)
             .align_y(Alignment::Center)
@@ -800,21 +762,96 @@ fn eq_tab<'a>(app: &'a App) -> Element<'a, Message> {
     } else {
         switch.into()
     };
-    col = col.push(
-        container(header("PARAMETRIC EQ", Some(state_right))).padding(Padding::ZERO.top(4.0)),
-    );
-    col = col.push(crate::peq_ui::peq_section(app, on));
+    let mut col = column![header("EQUALIZER", Some(state_right))];
+    if locked {
+        let banner = if saved_on {
+            // The profile name is user metadata: it is worded here, not through `hud`
+            let name = theme::caps(&profile.name);
+            theme::t().pick(
+                format!("BYPASSED BY BIT-PERFECT (SAVED: ON · {name})."),
+                format!("Bypassed by bit-perfect (saved: on · {name})."),
+            )
+        } else {
+            theme::hud("BYPASSED: DIRECT OUTPUT PLAYS THE FILE AS IT IS.").into_owned()
+        };
+        col = col.push(hint(banner, theme::t().caution, 8.0, 0.0));
+    }
 
-    // Crossfade
+    let summary = text(theme::hud(format!(
+        "{} FILTERS · PREAMP {:+.1} DB",
+        profile.bands.iter().filter(|b| b.enabled).count(),
+        profile.effective_preamp_db()
+    )))
+    .size(theme::t().pick(10.0, 12.0))
+    .color(theme::t().text_mute);
+    let edit = button(
+        row![
+            crate::icons::icon("sliders", 15.0, theme::t().pick(theme::t().warm, theme::t().accent)),
+            text(theme::hud("EDIT")).size(theme::t().pick(11.0, 13.0)).font(bold()),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center),
+    )
+    .padding([7, 14])
+    .style(crate::views::outline_button_style(false))
+    .on_press(Message::OpenEqualizer);
+    col = col.push(
+        container(
+            row![
+                column![
+                    text(crate::peq_ui::profile_display_name(&profile.name))
+                        .size(14)
+                        .font(bold())
+                        .color(if on { theme::t().text } else { theme::t().text_dim })
+                        .wrapping(text::Wrapping::None),
+                    summary,
+                ]
+                .spacing(2)
+                .width(Length::Fill),
+                edit,
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
+        )
+        .padding(Padding {
+            top: 10.0,
+            right: 12.0,
+            bottom: 6.0,
+            left: 12.0,
+        }),
+    );
+    col = col.push(
+        container(crate::peq_ui::mini_graph(app, on))
+            .padding([2, 12])
+            .width(Length::Fill),
+    );
+    let presets = rustygrade_core::PeqProfile::builtin_presets();
+    let mut grid = column![].spacing(4);
+    for chunk in presets.chunks(3) {
+        grid = grid.push(row(chunk.iter().map(|p| {
+            let active = profile.name.eq_ignore_ascii_case(&p.name);
+            gain_cell_owned(
+                p.name.clone(),
+                active,
+                (!locked).then(|| Message::SelectPeqProfile(p.name.clone())),
+            )
+        }))
+        .spacing(4));
+    }
+    col = col.push(container(grid).padding(Padding {
+        top: 6.0,
+        right: 12.0,
+        bottom: 10.0,
+        left: 12.0,
+    }));
+    col.into()
+}
+
+fn crossfade_section<'a>(app: &'a App) -> Element<'a, Message> {
+    let mut col = column![];
     let saved_cf = app.settings.crossfade_seconds;
     let cf = effective_crossfade_seconds(saved_cf, app.direct_active);
-    col = col.push(
-        container(header(
-            "CROSSFADE",
-            app.direct_active.then(override_badge),
-        ))
-        .padding([4, 0]),
-    );
+    col = col.push(header("CROSSFADE", app.direct_active.then(override_badge)));
     col = col.push(row(CROSSFADE_CHOICES.iter().map(|&s| {
         let label = if s == 0 {
             "OFF".to_owned()
@@ -911,9 +948,9 @@ fn device_row<'a>(d: &'a crate::controller::DeviceOption, selected: bool) -> Ele
     .into()
 }
 
-fn output_tab<'a>(app: &'a App) -> Element<'a, Message> {
+fn output_section<'a>(app: &'a App) -> Element<'a, Message> {
     let current = app.audio_device.as_str();
-    let mut col = column![container(header("SHARED OUTPUT", None)).padding([4, 0])];
+    let mut col = column![header("SHARED OUTPUT", None)];
 
     let shared: Vec<_> = app.devices.iter().filter(|d| !d.is_direct).collect();
     if shared.is_empty() {
@@ -938,7 +975,7 @@ fn output_tab<'a>(app: &'a App) -> Element<'a, Message> {
 
     let direct: Vec<_> = app.devices.iter().filter(|d| d.is_direct).collect();
     if !direct.is_empty() {
-        col = col.push(container(header("DIRECT OUTPUT // BIT-PERFECT", None)).padding([4, 0]));
+        col = col.push(header("DIRECT OUTPUT // BIT-PERFECT", None));
         let mut rows = column![];
         for d in direct {
             rows = rows.push(device_row(d, d.id == current));
@@ -970,16 +1007,15 @@ fn output_tab<'a>(app: &'a App) -> Element<'a, Message> {
         }
     }
 
+    col.into()
+}
+
+fn replaygain_section<'a>(app: &'a App) -> Element<'a, Message> {
+    let mut col = column![];
     let saved_rg = ReplayGainChoice::parse(&app.settings.replay_gain);
     let rg_locked = app.direct_active && app.direct_mixer_control.is_none();
     let rg = effective_replay_gain(saved_rg, rg_locked);
-    col = col.push(
-        container(header(
-            "REPLAYGAIN",
-            rg_locked.then(override_badge),
-        ))
-        .padding([4, 0]),
-    );
+    col = col.push(header("REPLAYGAIN", rg_locked.then(override_badge)));
     let rg_row = row![
         gain_cell_maybe(
             "OFF",

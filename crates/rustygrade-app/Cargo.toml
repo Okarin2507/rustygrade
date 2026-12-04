@@ -24,4 +24,5 @@ tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 image.workspace = true
+tiny-skia.workspace = true
 libc = "0.2"

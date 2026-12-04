@@ -15,7 +15,9 @@ mod widgets;
 
 pub use mini_player::render_mini_player;
 pub(crate) use format::{albums as fmt_albums, fmt_audio_rate, tracks as fmt_tracks};
-pub(crate) use widgets::{SeekStripSpec, orbit_tooltip, orbit_tooltip_verbatim, seek_strip};
+pub(crate) use widgets::{
+    SeekStripSpec, orbit_section, orbit_tooltip, orbit_tooltip_verbatim, seek_strip,
+};
 
 use iced::widget::{column, container, mouse_area, opaque, space, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
@@ -153,7 +155,10 @@ fn nav_order(app: &App, shown: Tab) -> i32 {
         },
         Tab::Playlists => 3,
         Tab::Search => 4,
-        Tab::Settings => 5,
+        Tab::Settings => match app.settings_section {
+            crate::SettingsSection::General => 5,
+            crate::SettingsSection::Equalizer => 6,
+        },
     }
 }
 
@@ -164,6 +169,7 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
     // The header only changes between tabs (the library's three views share one).
     let header_order = match shown {
         Tab::Library | Tab::NowPlaying => 0,
+        Tab::Settings => 5,
         _ => order,
     };
     let body = match shown {
@@ -176,7 +182,10 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
             }
         }
         Tab::Search => crate::pages::search_page(app, accent),
-        Tab::Settings => settings::view_settings(app),
+        Tab::Settings => match app.settings_section {
+            crate::SettingsSection::General => settings::view_settings(app),
+            crate::SettingsSection::Equalizer => crate::peq_ui::eq_page(app),
+        },
     };
     let body = crate::motion::page("page", order as u64, order, theme::t().background, body);
 

@@ -113,9 +113,6 @@ impl Coordinator {
         next.crossfade_seconds = prev.crossfade_seconds;
         self.settings = next.clone();
 
-        if prev.performance_mode != next.performance_mode {
-            self.apply_render_tier();
-        }
         if prev.watch_folders != next.watch_folders {
             self.sync_folder_watcher().await;
         }

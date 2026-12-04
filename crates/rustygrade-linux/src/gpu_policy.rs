@@ -23,7 +23,6 @@ pub struct GraphicsPolicyReport {
     pub vk_driver_files: Option<String>,
     pub wgpu_backend: Option<String>,
     pub wgpu_power_pref: Option<String>,
-    pub iced_backend: Option<String>,
     pub effective_display: String,
     pub summary: String,
 }
@@ -39,7 +38,8 @@ pub struct GraphicsEnvPlan {
 /// and applies non-destructive startup graphics & display backend policy before Iced initializes.
 ///
 /// Any variable already defined and non-empty in the caller's environment (`VK_DRIVER_FILES`,
-/// `VK_ICD_FILENAMES`, `WGPU_BACKEND`, `WGPU_POWER_PREF`, `ICED_BACKEND`) is respected.
+/// `VK_ICD_FILENAMES`, `WGPU_BACKEND`, `WGPU_POWER_PREF`) is respected. Rendering is always on
+/// the GPU (wgpu); the app is built without iced's CPU renderer.
 ///
 /// # Safety
 /// Must be called from the main thread at process startup **before** spawning any worker threads
@@ -117,20 +117,9 @@ pub fn resolve_graphics_env(
                 set_vars.push(("WGPU_POWER_PREF", "low".to_owned()));
             }
         }
-        GpuPreference::Auto => {
-            if non_empty_env(existing_env, "WGPU_POWER_PREF").is_none() {
-                // iced_wgpu defaults to HighPerformance unless WGPU_POWER_PREF=none/low is set.
-                set_vars.push(("WGPU_POWER_PREF", "none".to_owned()));
-            }
-        }
         GpuPreference::Dgpu => {
             if non_empty_env(existing_env, "WGPU_POWER_PREF").is_none() {
                 set_vars.push(("WGPU_POWER_PREF", "high".to_owned()));
-            }
-        }
-        GpuPreference::Software => {
-            if non_empty_env(existing_env, "ICED_BACKEND").is_none() {
-                set_vars.push(("ICED_BACKEND", "tiny-skia".to_owned()));
             }
         }
     }
@@ -192,31 +181,22 @@ pub fn resolve_graphics_env(
         .or_else(|| non_empty_env(existing_env, "VK_ICD_FILENAMES").map(str::to_owned));
     let wgpu_backend = get_effective("WGPU_BACKEND");
     let wgpu_power_pref = get_effective("WGPU_POWER_PREF");
-    let iced_backend = get_effective("ICED_BACKEND");
 
-    let gpu_label = if iced_backend.as_deref() == Some("tiny-skia")
-        && settings.gpu_preference != GpuPreference::Software
-    {
-        "Software (env override)".to_owned()
-    } else {
-        match settings.gpu_preference {
-            GpuPreference::Igpu => {
-                if is_hybrid_nvidia && vk_driver_files.is_some() {
-                    if has_intel {
-                        "iGPU locked (Intel, hybrid dGPU dormant)".to_owned()
-                    } else {
-                        "iGPU locked (AMD, hybrid dGPU dormant)".to_owned()
-                    }
-                } else if has_nvidia && !is_hybrid_nvidia {
-                    "Single NVIDIA GPU (low power hint)".to_owned()
+    let gpu_label = match settings.gpu_preference {
+        GpuPreference::Igpu => {
+            if is_hybrid_nvidia && vk_driver_files.is_some() {
+                if has_intel {
+                    "iGPU locked (Intel, hybrid dGPU dormant)"
                 } else {
-                    "iGPU / Low-Power".to_owned()
+                    "iGPU locked (AMD, hybrid dGPU dormant)"
                 }
+            } else if has_nvidia && !is_hybrid_nvidia {
+                "Single NVIDIA GPU (low power hint)"
+            } else {
+                "iGPU / Low-Power"
             }
-            GpuPreference::Auto => "Auto (wgpu default)".to_owned(),
-            GpuPreference::Dgpu => "dGPU (high performance)".to_owned(),
-            GpuPreference::Software => "Software CPU (tiny-skia)".to_owned(),
         }
+        GpuPreference::Dgpu => "dGPU (high performance)",
     };
 
     let summary = format!("{gpu_label} | {effective_display}");
@@ -227,7 +207,6 @@ pub fn resolve_graphics_env(
         vk_driver_files,
         wgpu_backend,
         wgpu_power_pref,
-        iced_backend,
         effective_display,
         summary,
     };
@@ -366,11 +345,11 @@ mod tests {
             "/custom/my_icd.json".to_owned(),
         );
         env.insert("WGPU_BACKEND".to_owned(), "gl".to_owned());
-        env.insert("ICED_BACKEND".to_owned(), "tiny-skia".to_owned());
+        env.insert("WGPU_POWER_PREF".to_owned(), "high".to_owned());
 
         let override_plan = resolve_graphics_env(
             &AppSettings {
-                gpu_preference: GpuPreference::Auto,
+                gpu_preference: GpuPreference::Igpu,
                 display_backend: DisplayBackend::Auto,
                 ..AppSettings::default()
             },
@@ -383,12 +362,8 @@ mod tests {
             Some("/custom/my_icd.json")
         );
         assert_eq!(override_plan.report.wgpu_backend.as_deref(), Some("gl"));
-        assert!(
-            override_plan
-                .report
-                .summary
-                .starts_with("Software (env override)")
-        );
+        assert_eq!(override_plan.report.wgpu_power_pref.as_deref(), Some("high"));
+        assert!(override_plan.set_vars.is_empty());
 
         let mut x11_env = HashMap::new();
         x11_env.insert("WAYLAND_DISPLAY".to_owned(), "wayland-0".to_owned());
@@ -406,17 +381,7 @@ mod tests {
         assert_eq!(dgpu.report.wgpu_power_pref.as_deref(), Some("high"));
         assert_eq!(dgpu.unset_vars, vec!["WAYLAND_DISPLAY"]);
         assert_eq!(dgpu.report.effective_display, "X11");
-
-        let sw = resolve_graphics_env(
-            &AppSettings {
-                gpu_preference: GpuPreference::Software,
-                ..AppSettings::default()
-            },
-            &[PCI_VENDOR_INTEL],
-            &sample_icds(),
-            &HashMap::new(),
-        );
-        assert_eq!(sw.report.iced_backend.as_deref(), Some("tiny-skia"));
+        assert!(dgpu.report.summary.starts_with("dGPU"));
         assert_eq!(VULKAN_ICD_DIRS[0], "/etc/vulkan/icd.d");
     }
 }

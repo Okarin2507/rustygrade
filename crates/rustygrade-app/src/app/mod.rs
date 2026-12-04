@@ -147,7 +147,7 @@ pub fn run() -> iced::Result {
 
     let initial_vol = settings.volume.clamp(0.0, 1.0);
     let initial_device = settings.audio_device.clone();
-    let initial_tier = RenderTier::resolve(settings.performance_mode, PowerProfile::Unknown);
+    let initial_tier = RenderTier::resolve(PowerProfile::Unknown);
 
     let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
     let handoff = BootstrapHandoff {
@@ -182,13 +182,23 @@ pub fn run() -> iced::Result {
 
     // Avoid allocating a full-window 4x MSAA render target in i915 shmem; quads/borders, text,
     // SVGs, and album covers do not go through the MSAA triangle blit.
-    iced::daemon(App::boot, App::update, App::view)
+    let result = iced::daemon(App::boot, App::update, App::view)
         .title(App::title)
         .subscription(App::subscription)
         .theme(App::theme)
         .antialiasing(false)
         .executor::<CappedRuntime>()
-        .run()
+        .run();
+    // There is no CPU renderer to fall back to: say why the window could not open.
+    if let Err(iced::Error::GraphicsCreationFailed(err)) = &result {
+        let msg = format!(
+            "No usable GPU to draw on ({err}). Rustygrade renders with wgpu (Vulkan or OpenGL) only: \
+             check the graphics driver, or try WGPU_BACKEND=gl."
+        );
+        tracing::error!("{msg}");
+        rustygrade_core::error_log::write("fatal", &msg);
+    }
+    result
 }
 
 /// iced's tokio executor with a few worker threads instead of one per CPU: the controller and
@@ -292,11 +302,12 @@ pub struct App {
     pub(crate) search_tracks: Vec<(usize, usize)>,
     pub search_playlists: Vec<(PlaylistView, String, usize)>,
     pub create_playlist_open: bool,
-    /// Player-bar popups: quick-add to playlist, the queue, and the sound popup with its output tab.
+    /// Player-bar popups: quick-add to playlist, the queue, and the sound popup.
     pub playlist_add_open: bool,
     pub queue_open: bool,
     pub audio_open: bool,
-    pub audio_output_tab: bool,
+    /// Which page of Settings shows.
+    pub settings_section: SettingsSection,
     /// Full-screen player reveal state and decoded backdrop/cover textures.
     pub fs_anim: Option<fullscreen::FsAnim>,
     pub fs_cover: Option<(String, iced::widget::image::Handle)>,
@@ -520,7 +531,7 @@ impl App {
             playlist_add_open: false,
             queue_open: false,
             audio_open: false,
-            audio_output_tab: false,
+            settings_section: SettingsSection::General,
             fs_anim: None,
             fs_cover: None,
             fs_blur: None,
@@ -960,7 +971,8 @@ impl App {
             | Message::TogglePlaylistAddPanel
             | Message::ToggleQueuePanel
             | Message::ToggleAudioPanel
-            | Message::SetAudioOutputTab(_)
+            | Message::OpenEqualizer
+            | Message::SetSettingsSection(_)
             | Message::SetFsLyricsTab(_)
             | Message::LyricsScrolled(..)
             | Message::DetailTintReady(..)
@@ -1101,7 +1113,7 @@ impl App {
             | Message::PeqAddBand
             | Message::PeqRemoveBand(_)
             | Message::PeqToggleBand(_)
-            | Message::PeqCycleBandType(_)
+            | Message::PeqSetBandType(..)
             | Message::PeqDragBand { .. }
             | Message::PeqScrollBandQ { .. }
             | Message::PeqBandFreqInput(..)
@@ -1145,7 +1157,6 @@ impl App {
             | Message::LyricsBatchCancel
             | Message::SetGpuPreference(_)
             | Message::SetDisplayBackend(_)
-            | Message::SetPerformanceMode(_)
             | Message::SetUiTheme(_)
             | Message::SetColorScheme(_)
             | Message::ToggleAnimations(_)

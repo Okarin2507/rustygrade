@@ -11,18 +11,19 @@ use crate::peq::PeqProfile;
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
+/// Settings the app no longer has: dropped on load so they don't ride along in `extra` forever.
+/// `PerformanceMode`: the app always follows the system power profile now.
+const RETIRED_KEYS: &[&str] = &["PerformanceMode"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum GpuPreference {
     /// Lock to integrated GPU on hybrid laptops (keeps discrete GPU suspended, saves ~150 MB RAM).
+    /// Settings that still say `auto` or `software` (both retired) load as this.
     #[default]
     Igpu,
-    /// Let the system / wgpu choose the adapter automatically.
-    Auto,
     /// Prefer discrete/high-performance GPU when available.
     Dgpu,
-    /// Force CPU software renderer (`tiny-skia`).
-    Software,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -32,18 +33,6 @@ pub enum DisplayBackend {
     Auto,
     Wayland,
     X11,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum PerformanceMode {
-    /// Automatically follow UPower PowerProfilesDaemon (or the default tier if unavailable).
-    /// Old settings written as `balanced` load as Auto.
-    #[default]
-    #[serde(alias = "balanced")]
-    Auto,
-    Performance,
-    PowerSaver,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -112,7 +101,6 @@ pub struct AppSettings {
     // Cross-distro / Linux integration options (with safe defaults for all distros)
     pub gpu_preference: GpuPreference,
     pub display_backend: DisplayBackend,
-    pub performance_mode: PerformanceMode,
     pub enable_animations: bool,
     pub direct_volume_bridge: DirectVolumeBridge,
     pub enable_tray: bool,
@@ -158,7 +146,6 @@ impl Default for AppSettings {
             library_view: "albums".to_owned(),
             gpu_preference: GpuPreference::Igpu,
             display_backend: DisplayBackend::Auto,
-            performance_mode: PerformanceMode::Auto,
             enable_animations: true,
             direct_volume_bridge: DirectVolumeBridge::VirtualSink,
             enable_tray: true,
@@ -250,6 +237,9 @@ impl AppSettings {
             .into_iter()
             .map(|p| p.sanitized())
             .collect();
+        for key in RETIRED_KEYS {
+            parsed.extra.remove(*key);
+        }
         Some(parsed)
     }
 
@@ -326,7 +316,6 @@ mod tests {
         assert_eq!(s.minimize_to_tray, Some(false));
         assert!(s.show_titlebar);
         assert_eq!(s.gpu_preference, def.gpu_preference);
-        assert_eq!(s.performance_mode, def.performance_mode);
         assert_eq!(s.direct_volume_bridge, def.direct_volume_bridge);
         assert_eq!(s.enable_animations, def.enable_animations);
         assert_eq!(s.enable_discord_rpc, def.enable_discord_rpc);
@@ -361,9 +350,20 @@ mod tests {
     }
 
     #[test]
-    fn legacy_balanced_performance_mode_loads_as_auto() {
-        let s = AppSettings::parse_lenient(r#"{"PerformanceMode":"balanced"}"#).unwrap();
-        assert_eq!(s.performance_mode, PerformanceMode::Auto);
+    fn retired_gpu_and_performance_settings_load_cleanly() {
+        for gpu in ["auto", "software"] {
+            let s = AppSettings::parse_lenient(&format!(
+                r#"{{"GpuPreference":"{gpu}","PerformanceMode":"power-saver","Volume":0.7}}"#
+            ))
+            .unwrap();
+            assert_eq!(s.gpu_preference, GpuPreference::Igpu);
+            assert_eq!(s.volume, 0.7);
+            assert!(!s.extra.contains_key("PerformanceMode"));
+            let saved = serde_json::to_string(&s).unwrap();
+            assert!(!saved.contains("PerformanceMode"));
+        }
+        let dgpu = AppSettings::parse_lenient(r#"{"GpuPreference":"dgpu"}"#).unwrap();
+        assert_eq!(dgpu.gpu_preference, GpuPreference::Dgpu);
     }
 
     #[test]
@@ -371,7 +371,6 @@ mod tests {
         let json = r#"{
             "Volume": 0.3,
             "GpuPreference": "quantum",
-            "PerformanceMode": 7,
             "EnableAnimations": "nope",
             "ArtworkDeezer": "yes",
             "CrossfadeSeconds": "six",
@@ -382,7 +381,6 @@ mod tests {
         let s = AppSettings::parse_lenient(json).expect("lenient parse");
         assert_eq!(s.volume, 0.3);
         assert_eq!(s.gpu_preference, GpuPreference::Igpu);
-        assert_eq!(s.performance_mode, PerformanceMode::Auto);
         assert!(s.enable_animations);
         assert!(s.artwork_deezer);
         assert_eq!(s.crossfade_seconds, 0);
@@ -413,7 +411,6 @@ mod tests {
             auto_replay_gain: true,
             gpu_preference: GpuPreference::Dgpu,
             display_backend: DisplayBackend::Wayland,
-            performance_mode: PerformanceMode::PowerSaver,
             enable_animations: false,
             direct_volume_bridge: DirectVolumeBridge::HardwareOnly,
             enable_tray: false,
@@ -434,7 +431,6 @@ mod tests {
         assert!(back.auto_replay_gain);
         assert_eq!(back.gpu_preference, GpuPreference::Dgpu);
         assert_eq!(back.display_backend, DisplayBackend::Wayland);
-        assert_eq!(back.performance_mode, PerformanceMode::PowerSaver);
         assert!(!back.enable_animations);
         assert_eq!(back.direct_volume_bridge, DirectVolumeBridge::HardwareOnly);
         assert!(!back.enable_tray);

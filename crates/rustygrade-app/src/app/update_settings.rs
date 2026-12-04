@@ -6,7 +6,7 @@ use rustygrade_core::{
     PEQ_MIN_GAIN, PEQ_MIN_PREAMP, PEQ_MIN_Q, PeqBand, PeqFilterType, PeqProfile,
 };
 use rustygrade_linux::{
-    ArtworkProviders, RenderTier, pick_music_files, pick_music_folders, pick_peq_export_file,
+    ArtworkProviders, pick_music_files, pick_music_folders, pick_peq_export_file,
     pick_peq_import_file,
 };
 
@@ -210,28 +210,19 @@ impl App {
                 }
                 Task::none()
             }
-            Message::PeqCycleBandType(idx) => {
+            Message::PeqSetBandType(idx, next) => {
                 if self.direct_active {
                     return Task::none();
                 }
                 if let Some(band) = self.settings.peq_profile.bands.get_mut(idx) {
-                    let prev_type = band.filter_type;
-                    band.filter_type = prev_type.next();
-                    if !band.filter_type.uses_gain() {
+                    if band.filter_type == next {
+                        return Task::none();
+                    }
+                    band.filter_type = next;
+                    if !next.uses_gain() {
                         band.gain = 0.0;
                     }
-                    // Sensible Q transition when switching between peaking and shelf/pass.
-                    if prev_type == PeqFilterType::Pk
-                        && matches!(band.filter_type, PeqFilterType::Lsq | PeqFilterType::Hsq)
-                        && (band.q - 1.41).abs() < 0.05
-                    {
-                        band.q = 0.71;
-                    } else if prev_type == PeqFilterType::Hp
-                        && band.filter_type == PeqFilterType::Pk
-                        && (band.q - 0.71).abs() < 0.05
-                    {
-                        band.q = 1.41;
-                    }
+                    band.q = retuned_q(band.q, next);
                     let updated = band.clone();
                     self.mark_peq_custom_if_builtin();
                     self.peq_ui.sync_band(idx, &updated);
@@ -613,14 +604,6 @@ impl App {
                 self.push_settings();
                 Task::none()
             }
-            Message::SetPerformanceMode(opt) => {
-                self.settings.performance_mode = opt.0;
-                self.render_tier =
-                    RenderTier::resolve(self.settings.performance_mode, self.power_profile);
-                let snap = self.sync_animations();
-                self.push_settings();
-                snap
-            }
             Message::SetUiTheme(theme) => {
                 self.settings.ui_theme = theme;
                 self.refresh_theme();
@@ -865,4 +848,37 @@ fn next_suggested_band_freq(bands: &[PeqBand]) -> f64 {
         }
     }
     1000.0
+}
+
+/// The Q a band gets when its type changes: a default Q of one family (peaking 1.41, shelf and
+/// pass 0.71) becomes the other's; a Q the user tuned is kept.
+fn retuned_q(q: f64, to: PeqFilterType) -> f64 {
+    const PEAK_Q: f64 = 1.41;
+    const SLOPE_Q: f64 = 0.71;
+    let near = |v: f64| (q - v).abs() < 0.05;
+    match to {
+        PeqFilterType::Pk if near(SLOPE_Q) => PEAK_Q,
+        PeqFilterType::Lsq | PeqFilterType::Hsq | PeqFilterType::Lp | PeqFilterType::Hp
+            if near(PEAK_Q) =>
+        {
+            SLOPE_Q
+        }
+        _ => q,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retuned_q;
+    use rustygrade_core::PeqFilterType;
+
+    #[test]
+    fn type_change_swaps_default_q_and_keeps_a_tuned_one() {
+        assert_eq!(retuned_q(1.41, PeqFilterType::Lsq), 0.71);
+        assert_eq!(retuned_q(1.41, PeqFilterType::Hp), 0.71);
+        assert_eq!(retuned_q(0.71, PeqFilterType::Pk), 1.41);
+        assert_eq!(retuned_q(0.71, PeqFilterType::Hsq), 0.71);
+        assert_eq!(retuned_q(2.5, PeqFilterType::Lsq), 2.5);
+        assert_eq!(retuned_q(0.5, PeqFilterType::Pk), 0.5);
+    }
 }

@@ -4,7 +4,7 @@ use iced::widget::{
 };
 use iced::{Alignment, Color, Element, Length, Padding};
 use rustygrade_core::{
-    ColorSchemePref, DirectVolumeBridge, DisplayBackend, GpuPreference, PerformanceMode, UiTheme,
+    ColorSchemePref, DirectVolumeBridge, DisplayBackend, GpuPreference, UiTheme,
 };
 use rustygrade_linux::DiscordRpcStatus;
 
@@ -12,25 +12,14 @@ use super::bold;
 use super::widgets::{orbit_section, orbit_tooltip, orbit_tooltip_verbatim};
 use crate::motion::button;
 use crate::smooth_scroll::smooth;
-use crate::{App, BridgeOption, DisplayOption, GpuOption, Message, PerfOption, theme};
+use crate::{App, BridgeOption, DisplayOption, GpuOption, Message, theme};
 
-const GPU_OPTS: [GpuOption; 4] = [
-    GpuOption(GpuPreference::Igpu),
-    GpuOption(GpuPreference::Auto),
-    GpuOption(GpuPreference::Dgpu),
-    GpuOption(GpuPreference::Software),
-];
+const GPU_OPTS: [GpuOption; 2] = [GpuOption(GpuPreference::Igpu), GpuOption(GpuPreference::Dgpu)];
 
 const DISP_OPTS: [DisplayOption; 3] = [
     DisplayOption(DisplayBackend::Auto),
     DisplayOption(DisplayBackend::Wayland),
     DisplayOption(DisplayBackend::X11),
-];
-
-const PERF_OPTS: [PerfOption; 3] = [
-    PerfOption(PerformanceMode::Auto),
-    PerfOption(PerformanceMode::Performance),
-    PerfOption(PerformanceMode::PowerSaver),
 ];
 
 const BRIDGE_OPTS: [BridgeOption; 2] = [
@@ -114,16 +103,8 @@ fn audio_telemetry_value(
 
 fn diagnostics_row(app: &App) -> Element<'_, Message> {
     let gpu_short = match app.settings.gpu_preference {
-        GpuPreference::Igpu => {
-            if app.graphics_report.iced_backend.as_deref() == Some("tiny-skia") {
-                "SOFTWARE"
-            } else {
-                "iGPU"
-            }
-        }
-        GpuPreference::Auto => "AUTO GPU",
+        GpuPreference::Igpu => "iGPU",
         GpuPreference::Dgpu => "dGPU",
-        GpuPreference::Software => "SOFTWARE",
     };
     let disp_short = app
         .graphics_report
@@ -142,10 +123,15 @@ fn diagnostics_row(app: &App) -> Element<'_, Message> {
     let power_val = power_telemetry_value(app.power_profile, anim_on);
     let power_color = if anim_on { theme::t().positive } else { theme::t().caution };
     let power_tip = format!(
-        "System power profile: {} · Effective profile: {} · Animations: {}.",
+        "System power profile: {} · Animations: {}.",
         app.power_profile.label(),
-        app.render_tier.effective_profile.label(),
-        if anim_on { "Enabled" } else { "Disabled" },
+        if anim_on {
+            "on"
+        } else if !app.render_tier.enable_animations {
+            "off (power saver)"
+        } else {
+            "off (Settings)"
+        },
     );
 
     let out_rate = app
@@ -343,7 +329,7 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
             ),
             setting_row(
                 "GPU PREFERENCE",
-                "Selects which GPU or CPU renderer Rustygrade uses (applies on restart).",
+                "Renders on the integrated GPU (low power, keeps a hybrid laptop's discrete GPU asleep) or the discrete one (applies on restart).",
                 theme::t().active,
                 pick_list(
                     &GPU_OPTS[..],
@@ -370,22 +356,8 @@ pub(super) fn view_settings(app: &App) -> Element<'_, Message> {
                 .into(),
             ),
             setting_row(
-                "PERFORMANCE / POWER MODE",
-                "Follows the system power profile or locks Performance or Power Saver live.",
-                theme::t().active,
-                pick_list(
-                    &PERF_OPTS[..],
-                    Some(PerfOption(app.settings.performance_mode)),
-                    Message::SetPerformanceMode,
-                )
-                .text_size(12)
-                .style(theme::pick_style)
-                .menu_style(theme::pick_menu_style)
-                .into(),
-            ),
-            setting_row(
                 "ANIMATIONS",
-                "Runs UI animations at 60 FPS and smooth scroll glides at display VSync, or turns all animations off (automatically paused in Power Saver).",
+                "Runs UI animations at 60 FPS and smooth scroll glides at display VSync, or turns all animations off. They also pause on their own while the system is in Power Saver.",
                 theme::t().active,
                 orbit_tooltip(
                     toggler(app.settings.enable_animations)

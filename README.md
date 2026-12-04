@@ -66,7 +66,7 @@ Gapless and bit-perfect playback on libmpv, PipeWire and ALSA, a fast library sc
 | Layer | Choice |
 |---|---|
 | Language | [Rust](https://www.rust-lang.org/), edition 2024 (1.89+) |
-| UI | [iced](https://iced.rs) 0.14 — wgpu (Vulkan/GL) with a tiny-skia CPU fallback, Wayland and X11 |
+| UI | [iced](https://iced.rs) 0.14 — wgpu (Vulkan/GL) on the GPU, Wayland and X11 |
 | Audio | [mpv](https://mpv.io/) via `libmpv`, PipeWire bridge sink, direct ALSA |
 | Async runtime | [tokio](https://tokio.rs/) |
 | Desktop integration | MPRIS over D-Bus ([zbus](https://github.com/dbus2/zbus)), tray ([ksni](https://github.com/iovxw/ksni)), XDG portals ([ashpd](https://github.com/bilelmoussaoui/ashpd)) |
@@ -226,7 +226,6 @@ The library, playlists, settings and stats keep a `.bak` copy. A file that is da
 | Variable | Effect |
 |---|---|
 | `RETRO_APPDIR=<dir>` | Use another data folder, and run as a separate instance |
-| `ICED_BACKEND=tiny-skia` | Force CPU rendering |
 | `WGPU_BACKEND`, `WGPU_POWER_PREF` | Override the GPU the renderer picks |
 
-The renderer can also be chosen in **Settings** (integrated GPU, discrete GPU or CPU; applied on restart).
+The GPU can also be chosen in **Settings** (integrated or discrete; applied on restart). Animations follow the system power profile: they pause in Power Saver, and **Settings → Animations** turns them off for good.

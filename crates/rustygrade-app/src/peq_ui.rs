@@ -1,12 +1,12 @@
-//! Squig.link-inspired Parametric EQ UI: interactive frequency-response canvas,
-//! profile selector (built-in + user-created), preamp controls, filter band table,
-//! and Equalizer APO `.txt` import/export actions.
+//! Squig.link-inspired Parametric EQ UI (Settings → Equalizer): interactive frequency-response
+//! canvas, profile selector (built-in + user-created), preamp controls, filter band table, and
+//! Equalizer APO `.txt` import/export actions; plus the read-only curve of the sound popup.
 
 use std::cell::RefCell;
 
 use iced::widget::canvas::{self, Canvas, Path, Stroke, Text as CanvasText};
 use iced::widget::{
-    column, container, row, scrollable, space, text, text_input, tooltip,
+    column, container, pick_list, row, scrollable, space, text, text_input, toggler, tooltip,
 };
 use iced::{
     Alignment, Background, Color, Element, Length, Padding, Point, Rectangle, Size, mouse,
@@ -14,7 +14,7 @@ use iced::{
 };
 use rustygrade_core::{
     PEQ_MAX_BANDS, PEQ_MAX_FREQ, PEQ_MAX_GAIN, PEQ_MAX_Q, PEQ_MIN_FREQ, PEQ_MIN_GAIN, PEQ_MIN_Q,
-    PEQ_RESPONSE_SAMPLE_RATE, PeqBand, PeqProfile,
+    PEQ_RESPONSE_SAMPLE_RATE, PeqBand, PeqFilterType, PeqProfile,
 };
 
 use crate::motion::button;
@@ -22,12 +22,11 @@ use crate::theme;
 use crate::views::{bold, orbit_tooltip};
 use crate::{App, Message};
 
-pub const PEQ_POPUP_WIDTH: f32 = 572.0;
-const GRAPH_HEIGHT: f32 = 184.0;
-const PLOT_LEFT: f32 = 34.0;
-const PLOT_RIGHT: f32 = 12.0;
+const PLOT_LEFT: f32 = 38.0;
+const PLOT_RIGHT: f32 = 14.0;
 const PLOT_TOP: f32 = 14.0;
-const PLOT_BOTTOM: f32 = 20.0;
+const PLOT_BOTTOM: f32 = 24.0;
+const AXIS_TEXT: f32 = 10.0;
 const NODE_HIT_RADIUS: f32 = 14.0;
 const DOUBLE_CLICK: std::time::Duration = std::time::Duration::from_millis(400);
 const DRAG_THROTTLE: std::time::Duration = std::time::Duration::from_millis(33);
@@ -46,437 +45,474 @@ const FREQ_TICKS: [(f64, &str); 10] = [
     (20000.0, "20K"),
 ];
 
-pub fn peq_section<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
+/// Body text, small labels, and the response graph's height on the equalizer page.
+const PAGE_TEXT: f32 = 13.0;
+const PAGE_SMALL: f32 = 11.0;
+const PAGE_GRAPH_HEIGHT: f32 = 300.0;
+/// The equalizer page's scrollable.
+pub const EQ_PAGE_SCROLL: &str = "equalizer-page";
+
+/// A profile's name as shown: the built-in presets are worded like the rest of the UI, a user's
+/// own profile name as typed.
+pub fn profile_display_name(name: &str) -> String {
+    if PeqProfile::is_builtin_name(name) {
+        theme::hud(name).into_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+/// The read-only curve in the sound popup.
+const MINI_GRAPH_HEIGHT: f32 = 56.0;
+
+/// A filter type as the band table's dropdown names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TypeOption(PeqFilterType);
+
+impl std::fmt::Display for TypeOption {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Worded in capitals like every HUD label; Material turns them into sentence case.
+        f.write_str(&theme::hud(self.0.label().to_uppercase()))
+    }
+}
+
+const TYPE_OPTIONS: [TypeOption; 5] = [
+    TypeOption(PeqFilterType::Pk),
+    TypeOption(PeqFilterType::Lsq),
+    TypeOption(PeqFilterType::Hsq),
+    TypeOption(PeqFilterType::Lp),
+    TypeOption(PeqFilterType::Hp),
+];
+
+/// The profile's response curve, read-only and without axes (the sound popup).
+pub fn mini_graph<'a>(app: &'a App, on: bool) -> Element<'a, Message> {
+    Canvas::new(PeqGraph {
+        profile: app.settings.peq_profile.clone(),
+        selected: None,
+        active: on,
+        interactive: false,
+        compact: true,
+    })
+    .width(Length::Fill)
+    .height(MINI_GRAPH_HEIGHT)
+    .into()
+}
+
+/// An action on the equalizer page (save, import, export, reset, add).
+fn page_action<'a>(
+    icon: Option<&'static str>,
+    label: &'a str,
+    active: bool,
+    msg: Option<Message>,
+) -> Element<'a, Message> {
+    let enabled = msg.is_some();
+    let color = if enabled { theme::t().text } else { theme::t().text_mute };
+    let mut content = row![].spacing(6).align_y(Alignment::Center);
+    if let Some(name) = icon {
+        content = content.push(crate::icons::icon(name, 15.0, color));
+    }
+    content = content.push(text(theme::hud(label)).size(PAGE_TEXT).font(bold()));
+    let btn = button(content).padding([8, 14]);
+    if active || !enabled {
+        btn.style(theme::chip_style(active))
+    } else {
+        btn.style(crate::views::outline_button_style(false))
+    }
+    .on_press_maybe(msg)
+    .into()
+}
+
+fn small_caption<'a>(label: &'a str) -> Element<'a, Message> {
+    text(theme::hud(label))
+        .size(PAGE_SMALL)
+        .font(bold())
+        .color(theme::t().text_mute)
+        .into()
+}
+
+/// Settings → Equalizer: the parametric EQ editor, with room for a full-size response graph and
+/// a filter table whose types are picked by name.
+pub fn eq_page<'a>(app: &'a App) -> Element<'a, Message> {
     let profile = &app.settings.peq_profile;
     let locked = app.direct_active;
-    let mut col = column![];
+    let saved_on = app.settings.eq_enabled;
+    let on = saved_on && !locked;
+    let mut page = column![].spacing(16).padding(Padding::ZERO.right(10.0));
 
-    // Profile management toolbar: SAVE / IMPORT / EXPORT / RESET
-    let toolbar = row![
-        small_action_btn(
-            if app.peq_ui.saving_profile {
-                "CANCEL SAVE"
-            } else {
-                "+ SAVE AS"
-            },
+    // ---- Profile: on/off, name, file actions, presets
+    let (status, status_color) = if locked {
+        (
+            theme::hud("BYPASSED: BIT-PERFECT DIRECT OUTPUT PLAYS THE FILE AS IT IS")
+                .into_owned(),
+            theme::t().caution,
+        )
+    } else if on {
+        (
+            theme::hud(format!(
+                "ON · {} OF {} FILTERS ACTIVE · PREAMP {:+.1} DB",
+                profile.bands.iter().filter(|b| b.enabled).count(),
+                profile.bands.len(),
+                profile.effective_preamp_db()
+            ))
+            .into_owned(),
+            theme::t().positive,
+        )
+    } else {
+        (
+            theme::hud("OFF · MUSIC PLAYS WITHOUT EQ").into_owned(),
+            theme::t().text_mute,
+        )
+    };
+    let head = row![
+        toggler(on)
+            .size(22)
+            .style(theme::toggler_style)
+            .on_toggle_maybe((!locked).then_some(Message::SetEqEnabled)),
+        column![
+            text(profile_display_name(&profile.name))
+                .size(18)
+                .font(bold())
+                .color(theme::t().text)
+                .wrapping(text::Wrapping::None),
+            text(status).size(12).color(status_color),
+        ]
+        .spacing(2)
+        .width(Length::Fill),
+        page_action(
+            Some("plus"),
+            if app.peq_ui.saving_profile { "CANCEL" } else { "SAVE AS" },
             app.peq_ui.saving_profile,
-            false,
             Some(Message::TogglePeqSaveBar(!app.peq_ui.saving_profile)),
         ),
-        small_action_btn("IMPORT", false, false, Some(Message::ImportPeqPick)),
-        small_action_btn("EXPORT", false, false, Some(Message::ExportPeqPick)),
-        space::horizontal(),
-        small_action_btn(
-            "RESET",
-            false,
-            locked,
-            (!locked).then_some(Message::ResetPeqFlat),
-        ),
+        page_action(Some("download"), "IMPORT", false, Some(Message::ImportPeqPick)),
+        page_action(None, "EXPORT", false, Some(Message::ExportPeqPick)),
+        page_action(None, "RESET", false, (!locked).then_some(Message::ResetPeqFlat)),
     ]
-    .spacing(6)
+    .spacing(10)
     .align_y(Alignment::Center);
-    col = col.push(
-        container(toolbar)
-            .padding(Padding {
-                top: 6.0,
-                right: 12.0,
-                bottom: 4.0,
-                left: 12.0,
-            })
-            .width(Length::Fill),
-    );
-
+    let mut profile_col = column![head].spacing(14);
     if app.peq_ui.saving_profile {
-        let save_row = row![
-            text_input("Profile name (e.g. IEM Harman)", &app.peq_ui.profile_name_buf)
-                .size(11)
-                .padding([5, 8])
-                .style(peq_input_style)
-                .on_input(Message::PeqSaveNameChanged)
-                .on_submit(Message::SavePeqProfileSubmit),
-            small_action_btn("SAVE", true, false, Some(Message::SavePeqProfileSubmit)),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center);
-        col = col.push(
-            container(save_row)
-                .padding(Padding {
-                    top: 2.0,
-                    right: 12.0,
-                    bottom: 6.0,
-                    left: 12.0,
-                })
-                .width(Length::Fill),
+        profile_col = profile_col.push(
+            row![
+                text_input("Profile name (e.g. IEM Harman)", &app.peq_ui.profile_name_buf)
+                    .size(PAGE_TEXT)
+                    .padding([8, 12])
+                    .style(theme::input_style)
+                    .on_input(Message::PeqSaveNameChanged)
+                    .on_submit(Message::SavePeqProfileSubmit),
+                page_action(None, "SAVE", true, Some(Message::SavePeqProfileSubmit)),
+            ]
+            .spacing(10)
+            .align_y(Alignment::Center),
         );
     }
-
-    // Built-in presets (single compact row)
+    let preset_chip = |name: String, active: bool| {
+        button(text(theme::hud(name.clone()).into_owned()).size(12).font(bold()))
+            .padding([7, 14])
+            .style(theme::chip_style(active))
+            .on_press_maybe((!locked).then_some(Message::SelectPeqProfile(name)))
+    };
     let builtins = PeqProfile::builtin_presets();
-    let builtin_row = row(builtins.into_iter().map(|p| {
-        let active = profile.name.eq_ignore_ascii_case(&p.name);
-        let msg = (!locked).then_some(Message::SelectPeqProfile(p.name.clone()));
-        preset_chip(p.name, active, locked, msg)
-    }))
-    .spacing(4);
-    col = col.push(
-        container(builtin_row)
-            .padding(Padding {
-                top: 2.0,
-                right: 12.0,
-                bottom: 4.0,
-                left: 12.0,
-            })
-            .width(Length::Fill),
+    profile_col = profile_col.push(
+        column![
+            small_caption("PRESETS"),
+            row(builtins.into_iter().map(|p| {
+                let active = profile.name.eq_ignore_ascii_case(&p.name);
+                preset_chip(p.name, active).into()
+            }))
+            .spacing(8)
+            .wrap()
+            .vertical_spacing(8),
+        ]
+        .spacing(8),
     );
-
-    // User-saved & imported profiles
     if !app.settings.peq_profiles.is_empty() {
-        let mut user_rows = column![].spacing(4);
-        for chunk in app.settings.peq_profiles.chunks(3) {
-            let mut r = row![].spacing(4);
-            for up in chunk {
-                let active = profile.name.eq_ignore_ascii_case(&up.name);
-                let select_btn = button(
-                    text(truncate_name(&up.name, 18))
-                        .size(9)
-                        .font(bold())
-                        .wrapping(text::Wrapping::None),
-                )
-                .padding([5, 8])
-                .width(Length::Fill)
-                .style(chip_style(active, locked))
-                .on_press_maybe((!locked).then_some(Message::SelectPeqProfile(up.name.clone())));
-                let del_btn = button(text("×").size(10).font(bold()))
-                    .padding([5, 6])
-                    .style(delete_chip_style)
-                    .on_press(Message::DeletePeqProfile(up.name.clone()));
-                r = r.push(
-                    row![select_btn, del_btn]
-                        .width(Length::FillPortion(1))
-                        .align_y(Alignment::Center),
-                );
-            }
-            user_rows = user_rows.push(r);
-        }
-        col = col.push(
-            container(user_rows)
-                .padding(Padding {
-                    top: 0.0,
-                    right: 12.0,
-                    bottom: 6.0,
-                    left: 12.0,
-                })
-                .width(Length::Fill),
+        profile_col = profile_col.push(
+            column![
+                small_caption("MY PROFILES"),
+                row(app.settings.peq_profiles.iter().map(|up| {
+                    let active = profile.name.eq_ignore_ascii_case(&up.name);
+                    row![
+                        preset_chip(up.name.clone(), active),
+                        button(crate::icons::icon("x", 12.0, theme::t().text_mute))
+                            .padding(7)
+                            .style(delete_chip_style)
+                            .on_press(Message::DeletePeqProfile(up.name.clone())),
+                    ]
+                    .spacing(2)
+                    .align_y(Alignment::Center)
+                    .into()
+                }))
+                .spacing(8)
+                .wrap()
+                .vertical_spacing(8),
+            ]
+            .spacing(8),
         );
     }
+    page = page.push(crate::views::orbit_section(
+        "EQUALIZER_PROFILE",
+        theme::t().warm,
+        profile_col.into(),
+    ));
 
-    // Frequency response canvas (Squig.link style)
+    // ---- Response graph
     let graph = Canvas::new(PeqGraph {
         profile: profile.clone(),
         selected: app.peq_ui.selected_band,
         active: on,
         interactive: !locked,
+        compact: false,
     })
     .width(Length::Fill)
-    .height(GRAPH_HEIGHT);
-    col = col.push(
-        container(graph)
-            .padding(Padding {
-                top: 4.0,
-                right: 12.0,
-                bottom: 2.0,
-                left: 12.0,
-            })
-            .width(Length::Fill),
-    );
-    col = col.push(
-        container(
+    .height(PAGE_GRAPH_HEIGHT);
+    page = page.push(crate::views::orbit_section(
+        "FREQUENCY_RESPONSE",
+        theme::t().active,
+        column![
+            graph,
             text(theme::hud(if locked {
                 "LOCKED BY BIT-PERFECT DIRECT OUTPUT. EXPORT REMAINS AVAILABLE."
             } else {
-                "DRAG NODES (FREQ / GAIN) · SCROLL WHEEL FOR Q · DOUBLE-CLICK NODE RESETS GAIN"
+                "DRAG A NODE TO SET ITS FREQUENCY AND GAIN · SCROLL OVER A NODE FOR Q · DOUBLE-CLICK A NODE TO RESET ITS GAIN"
             }))
-            .size(theme::t().pick(8.0, 10.0))
+            .size(PAGE_SMALL)
             .color(theme::t().text_hint),
-        )
-        .padding(Padding {
-            top: 0.0,
-            right: 12.0,
-            bottom: 6.0,
-            left: 12.0,
-        }),
-    );
-
-    // Preamp bar
-    let eff_preamp = profile.effective_preamp_db();
-    let preamp_auto_btn = button(
-        text(theme::hud(if profile.auto_preamp {
-            "AUTO"
-        } else {
-            "MANUAL"
-        }))
-        .size(theme::t().pick(9.0, 11.0))
-        .font(bold()),
-    )
-    .padding([4, 8])
-    .style(chip_style(profile.auto_preamp, locked))
-    .on_press_maybe((!locked).then_some(Message::PeqToggleAutoPreamp));
-
-    let preamp_controls: Element<'a, Message> = if profile.auto_preamp {
-        row![
-            text(theme::hud("PREAMP"))
-                .size(theme::t().pick(9.0, 11.0))
-                .font(bold())
-                .color(theme::t().text_dim),
-            orbit_tooltip(
-                preamp_auto_btn,
-                "AUTO HEADROOM COMPUTED FROM CURVE PEAK TO PREVENT CLIPPING (SQUIG.LINK STYLE)".to_owned(),
-                theme::t().positive,
-                tooltip::Position::Top,
-            ),
-            text(format!("{eff_preamp:+.1} dB"))
-                .size(10)
-                .font(bold())
-                .color(if on { theme::t().active } else { theme::t().text_subtle }),
-            space::horizontal(),
-            text(theme::hud(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len())))
-                .size(theme::t().pick(9.0, 11.0))
-                .color(theme::t().text_mute),
         ]
         .spacing(8)
-        .align_y(Alignment::Center)
+        .into(),
+    ));
+
+    // ---- Filters: preamp, then one row per band
+    page = page.push(crate::views::orbit_section(
+        "FILTERS",
+        theme::t().positive,
+        filters_body(app, on).into(),
+    ));
+
+    scrollable(page)
+        .id(iced::widget::Id::new(EQ_PAGE_SCROLL))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(theme::scroll_style)
         .into()
-    } else {
-        row![
-            text(theme::hud("PREAMP"))
-                .size(theme::t().pick(9.0, 11.0))
+}
+
+fn filters_body<'a>(app: &'a App, on: bool) -> iced::widget::Column<'a, Message> {
+    let profile = &app.settings.peq_profile;
+    let locked = app.direct_active;
+    let eff_preamp = profile.effective_preamp_db();
+    let auto_btn = button(
+        text(theme::hud(if profile.auto_preamp { "AUTO" } else { "MANUAL" }))
+            .size(12)
+            .font(bold()),
+    )
+    .padding([6, 12])
+    .style(chip_style(profile.auto_preamp, locked))
+    .on_press_maybe((!locked).then_some(Message::PeqToggleAutoPreamp));
+    let auto_btn = orbit_tooltip(
+        auto_btn,
+        theme::hud("AUTO: HEADROOM FROM THE CURVE'S PEAK, SO BOOSTS NEVER CLIP").into_owned(),
+        theme::t().positive,
+        tooltip::Position::Top,
+    );
+    let mut preamp = row![small_caption("PREAMP"), auto_btn]
+        .spacing(10)
+        .align_y(Alignment::Center);
+    if profile.auto_preamp {
+        preamp = preamp.push(
+            text(format!("{eff_preamp:+.1} dB"))
+                .size(PAGE_TEXT)
                 .font(bold())
-                .color(theme::t().text_dim),
-            preamp_auto_btn,
-            small_step_btn("-", locked, (!locked).then_some(Message::PeqPreampStep(-0.5))),
-            container(
+                .color(if on { theme::t().active } else { theme::t().text_subtle }),
+        );
+    } else {
+        preamp = preamp
+            .push(step_btn("minus", locked, (!locked).then_some(Message::PeqPreampStep(-0.5))))
+            .push(
                 text_input(&theme::hud("0.0"), &app.peq_ui.preamp_buf)
-                    .size(10)
-                    .padding([3, 6])
-                    .style(peq_input_style)
+                    .size(PAGE_TEXT)
+                    .padding([6, 10])
+                    .width(72)
+                    .style(theme::input_style)
                     .on_input_maybe((!locked).then_some(Message::PeqPreampInput))
                     .on_submit(Message::PeqPreampCommit),
             )
-            .width(54),
-            small_step_btn("+", locked, (!locked).then_some(Message::PeqPreampStep(0.5))),
-            text("dB").size(theme::t().pick(9.0, 11.0)).color(theme::t().text_mute),
-            space::horizontal(),
-            text(theme::hud(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len())))
-                .size(theme::t().pick(9.0, 11.0))
-                .color(theme::t().text_mute),
-        ]
-        .spacing(6)
-        .align_y(Alignment::Center)
-        .into()
-    };
-    col = col.push(
-        container(preamp_controls)
-            .padding(Padding {
-                top: 4.0,
-                right: 12.0,
-                bottom: 6.0,
-                left: 12.0,
-            })
-            .width(Length::Fill),
-    );
-
-    // Band table header + Add Band button
+            .push(step_btn("plus", locked, (!locked).then_some(Message::PeqPreampStep(0.5))))
+            .push(text("dB").size(PAGE_TEXT).color(theme::t().text_mute));
+    }
     let can_add = !locked && profile.bands.len() < PEQ_MAX_BANDS;
+    preamp = preamp
+        .push(space::horizontal())
+        .push(
+            text(theme::hud(format!("{} / {PEQ_MAX_BANDS} FILTERS", profile.bands.len())))
+                .size(12)
+                .color(theme::t().text_mute),
+        )
+        .push(page_action(
+            Some("plus"),
+            "ADD FILTER",
+            false,
+            can_add.then_some(Message::PeqAddBand),
+        ));
+
+    let head_cell = |label: &'static str| text(theme::hud(label)).size(PAGE_SMALL).font(bold()).color(theme::t().text_mute);
     let table_head = row![
-        container(text("#").size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
-            .width(24)
-            .align_x(Alignment::Center),
-        container(text(theme::hud("ON")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
-            .width(34)
-            .align_x(Alignment::Center),
-        container(text(theme::hud("TYPE")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
-            .width(52)
-            .align_x(Alignment::Center),
-        container(text(theme::hud("FREQ (HZ)")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
-            .width(Length::FillPortion(3)),
-        container(text(theme::hud("GAIN (DB)")).size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
-            .width(Length::FillPortion(3)),
-        container(text("Q").size(theme::t().pick(8.0, 10.0)).font(bold()).color(theme::t().text_mute))
-            .width(Length::FillPortion(2)),
-        button(text(theme::hud("+ ADD")).size(theme::t().pick(8.0, 10.0)).font(bold()))
-            .padding([3, 8])
-            .style(chip_style(false, !can_add))
-            .on_press_maybe(can_add.then_some(Message::PeqAddBand)),
+        container(head_cell("#")).width(NUM_W).align_x(Alignment::Center),
+        container(head_cell("ON")).width(ON_W),
+        container(head_cell("TYPE")).width(TYPE_W),
+        container(head_cell("FREQUENCY (HZ)")).width(Length::FillPortion(3)),
+        container(head_cell("GAIN (DB)")).width(Length::FillPortion(3)),
+        container(head_cell("Q")).width(Length::FillPortion(2)),
+        space::horizontal().width(DEL_W),
     ]
-    .spacing(6)
+    .spacing(10)
     .align_y(Alignment::Center);
 
-    col = col.push(
-        container(table_head)
-            .padding(Padding {
-                top: 4.0,
-                right: 12.0,
-                bottom: 4.0,
-                left: 12.0,
-            })
-            .width(Length::Fill)
-            .style(|_t| container::Style {
-                background: Some(Background::Color(theme::t().surface_deep)),
-                border: theme::surface_border(theme::t().line_soft, 0.0),
-                ..Default::default()
-            }),
-    );
-
-    // Filter rows (scrollable up to 176 px)
-    let mut band_rows = column![].spacing(3).padding(Padding {
-        top: 4.0,
-        right: 12.0,
-        bottom: 6.0,
-        left: 12.0,
-    });
+    let mut rows = column![].spacing(4);
     if profile.bands.is_empty() {
-        band_rows = band_rows.push(
+        rows = rows.push(
             container(
-                text(theme::hud("NO FILTER BANDS — CLICK + ADD OR IMPORT A SQUIG.LINK / APO FILE"))
-                    .size(theme::t().pick(9.0, 11.0))
+                text(theme::hud("NO FILTERS YET: ADD ONE, OR IMPORT A SQUIG.LINK / EQUALIZER APO FILE"))
+                    .size(PAGE_TEXT)
                     .color(theme::t().text_mute),
             )
-            .padding([14, 8])
+            .padding([18, 8])
             .width(Length::Fill)
             .align_x(Alignment::Center),
         );
-    } else {
-        for (i, band) in profile.bands.iter().enumerate() {
-            let selected = app.peq_ui.selected_band == Some(i);
-            let inputs = app.peq_ui.band_inputs.get(i);
-            let freq_val = inputs.map(|s| s.freq.as_str()).unwrap_or("");
-            let gain_val = inputs.map(|s| s.gain.as_str()).unwrap_or("");
-            let q_val = inputs.map(|s| s.q.as_str()).unwrap_or("");
-
-            let num_btn = button(
-                container(text(format!("{}", i + 1)).size(theme::t().pick(9.0, 11.0)).font(bold()))
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center),
-            )
-            .width(24)
-            .padding([4, 2])
-            .style(band_num_style(selected, band.enabled && on))
-            .on_press(Message::PeqSelectBand(if selected { None } else { Some(i) }));
-
-            let on_btn = button(
-                container(
-                    text(theme::hud(if band.enabled { "ON" } else { "OFF" }))
-                        .size(theme::t().pick(8.0, 10.0))
-                        .font(bold()),
-                )
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center),
-            )
-            .width(34)
-            .padding([4, 2])
-            .style(chip_style(band.enabled && !locked, locked))
-            .on_press_maybe((!locked).then_some(Message::PeqToggleBand(i)));
-
-            let type_btn = button(
-                container(text(band.filter_type.code()).size(9).font(bold()))
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center),
-            )
-            .width(52)
-            .padding([4, 4])
-            .style(type_chip_style(locked))
-            .on_press_maybe((!locked).then_some(Message::PeqCycleBandType(i)));
-
-            let freq_in = container(
-                text_input(&theme::hud("1000"), freq_val)
-                    .size(10)
-                    .padding([3, 6])
-                    .style(peq_input_style)
-                    .on_input_maybe((!locked).then_some(move |v| Message::PeqBandFreqInput(i, v)))
-                    .on_submit(Message::PeqBandInputCommit(i)),
-            )
-            .width(Length::FillPortion(3));
-
-            let gain_el: Element<'a, Message> = if band.filter_type.uses_gain() {
-                container(
-                    text_input(&theme::hud("0.0"), gain_val)
-                        .size(10)
-                        .padding([3, 6])
-                        .style(peq_input_style)
-                        .on_input_maybe(
-                            (!locked).then_some(move |v| Message::PeqBandGainInput(i, v)),
-                        )
-                        .on_submit(Message::PeqBandInputCommit(i)),
-                )
-                .width(Length::FillPortion(3))
-                .into()
-            } else {
-                container(text("—").size(10).color(theme::t().text_mute))
-                    .width(Length::FillPortion(3))
-                    .align_x(Alignment::Center)
-                    .into()
-            };
-
-            let q_in = container(
-                text_input(&theme::hud("1.41"), q_val)
-                    .size(10)
-                    .padding([3, 6])
-                    .style(peq_input_style)
-                    .on_input_maybe((!locked).then_some(move |v| Message::PeqBandQInput(i, v)))
-                    .on_submit(Message::PeqBandInputCommit(i)),
-            )
-            .width(Length::FillPortion(2));
-
-            let rm_btn = button(
-                container(text("×").size(11).font(bold()))
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center),
-            )
-            .width(44)
-            .padding([3, 4])
-            .style(delete_chip_style)
-            .on_press_maybe((!locked).then_some(Message::PeqRemoveBand(i)));
-
-            let row_widget = row![num_btn, on_btn, type_btn, freq_in, gain_el, q_in, rm_btn]
-                .spacing(6)
-                .align_y(Alignment::Center);
-
-            band_rows = band_rows.push(
-                container(row_widget)
-                    .padding([2, 3])
-                    .width(Length::Fill)
-                    .style(move |_t| container::Style {
-                        background: selected.then_some(Background::Color(theme::t().pick(
-                            theme::with_alpha(theme::t().active, 0.06),
-                            theme::t().active_container,
-                        ))),
-                        border: theme::surface_border(
-                            if selected {
-                                theme::t().pick(
-                                    theme::with_alpha(theme::t().active, 0.35),
-                                    Color::TRANSPARENT,
-                                )
-                            } else {
-                                Color::TRANSPARENT
-                            },
-                            theme::t().radius.row,
-                        ),
-                        ..Default::default()
-                    }),
-            );
-        }
     }
-    col = col.push(
-        container(
-            scrollable(band_rows)
-                .height(Length::Shrink)
-                .style(theme::scroll_style),
-        )
-            .max_height(180.0)
-            .width(Length::Fill),
-    );
+    for (i, band) in profile.bands.iter().enumerate() {
+        rows = rows.push(band_row(app, i, band, on));
+    }
 
-    col.into()
+    column![
+        preamp,
+        container(table_head).padding([8, 8]).width(Length::Fill).style(|_t| {
+            container::Style {
+                background: Some(Background::Color(theme::t().surface_deep)),
+                border: theme::surface_border(theme::t().line_soft, theme::t().radius.row),
+                ..Default::default()
+            }
+        }),
+        rows,
+    ]
+    .spacing(12)
+}
+
+const NUM_W: f32 = 36.0;
+const ON_W: f32 = 52.0;
+const TYPE_W: f32 = 150.0;
+const DEL_W: f32 = 34.0;
+
+fn band_input<'a>(
+    placeholder: &str,
+    value: &'a str,
+    locked: bool,
+    on_input: impl Fn(String) -> Message + 'a,
+    i: usize,
+) -> iced::widget::TextInput<'a, Message> {
+    text_input(&theme::hud(placeholder), value)
+        .size(PAGE_TEXT)
+        .padding([7, 10])
+        .style(theme::input_style)
+        .on_input_maybe((!locked).then_some(on_input))
+        .on_submit(Message::PeqBandInputCommit(i))
+}
+
+fn band_row<'a>(app: &'a App, i: usize, band: &'a PeqBand, on: bool) -> Element<'a, Message> {
+    let locked = app.direct_active;
+    let selected = app.peq_ui.selected_band == Some(i);
+    let inputs = app.peq_ui.band_inputs.get(i);
+    let freq_val = inputs.map(|s| s.freq.as_str()).unwrap_or("");
+    let gain_val = inputs.map(|s| s.gain.as_str()).unwrap_or("");
+    let q_val = inputs.map(|s| s.q.as_str()).unwrap_or("");
+
+    let num_btn = button(
+        container(text(format!("{}", i + 1)).size(12).font(bold()))
+            .width(Length::Fill)
+            .align_x(Alignment::Center),
+    )
+    .width(NUM_W)
+    .padding([6, 2])
+    .style(band_num_style(selected, band.enabled && on))
+    .on_press(Message::PeqSelectBand(if selected { None } else { Some(i) }));
+    let enabled = container(
+        toggler(band.enabled)
+            .size(18)
+            .style(theme::toggler_style)
+            .on_toggle_maybe((!locked).then_some(move |_| Message::PeqToggleBand(i))),
+    )
+    .width(ON_W);
+    let kind = pick_list(
+        &TYPE_OPTIONS[..],
+        Some(TypeOption(band.filter_type)),
+        move |t: TypeOption| Message::PeqSetBandType(i, t.0),
+    )
+    .text_size(PAGE_TEXT)
+    .padding([7, 10])
+    .width(TYPE_W)
+    .style(theme::pick_style)
+    .menu_style(theme::pick_menu_style);
+    let freq = container(band_input("1000", freq_val, locked, move |v| Message::PeqBandFreqInput(i, v), i))
+        .width(Length::FillPortion(3));
+    let gain: Element<'a, Message> = if band.filter_type.uses_gain() {
+        container(band_input("0.0", gain_val, locked, move |v| Message::PeqBandGainInput(i, v), i))
+            .width(Length::FillPortion(3))
+            .into()
+    } else {
+        container(text("—").size(PAGE_TEXT).color(theme::t().text_mute))
+            .padding([7, 10])
+            .width(Length::FillPortion(3))
+            .into()
+    };
+    let q = container(band_input("1.41", q_val, locked, move |v| Message::PeqBandQInput(i, v), i))
+        .width(Length::FillPortion(2));
+    let remove = button(
+        container(crate::icons::icon("x", 14.0, theme::t().text_mute))
+            .width(Length::Fill)
+            .align_x(Alignment::Center),
+    )
+    .width(DEL_W)
+    .padding([8, 4])
+    .style(delete_chip_style)
+    .on_press_maybe((!locked).then_some(Message::PeqRemoveBand(i)));
+
+    container(
+        row![num_btn, enabled, kind, freq, gain, q, remove]
+            .spacing(10)
+            .align_y(Alignment::Center),
+    )
+    .padding([4, 8])
+    .width(Length::Fill)
+    .style(move |_t| container::Style {
+        background: selected.then_some(Background::Color(theme::t().pick(
+            theme::with_alpha(theme::t().active, 0.06),
+            theme::t().active_container,
+        ))),
+        border: theme::surface_border(
+            if selected {
+                theme::t().pick(theme::with_alpha(theme::t().active, 0.35), Color::TRANSPARENT)
+            } else {
+                Color::TRANSPARENT
+            },
+            theme::t().radius.row,
+        ),
+        ..Default::default()
+    })
+    .into()
+}
+
+fn step_btn<'a>(icon: &'static str, locked: bool, msg: Option<Message>) -> Element<'a, Message> {
+    button(crate::icons::icon(
+        icon,
+        14.0,
+        if locked { theme::t().text_mute } else { theme::t().text },
+    ))
+    .padding(8)
+    .style(chip_style(false, locked))
+    .on_press_maybe(msg)
+    .into()
 }
 
 // ---------- Interactive Frequency Response Canvas ----------
@@ -486,6 +522,8 @@ struct PeqGraph {
     selected: Option<usize>,
     active: bool,
     interactive: bool,
+    /// Curve only: no axes, labels or nodes (the sound popup's preview).
+    compact: bool,
 }
 
 #[derive(Default)]
@@ -506,6 +544,7 @@ struct GraphCacheKey {
     bands: Vec<(bool, u8, i32, i32, i32)>,
     selected: Option<usize>,
     active: bool,
+    compact: bool,
     range: i32,
     width: i32,
     height: i32,
@@ -514,13 +553,9 @@ struct GraphCacheKey {
 }
 
 impl GraphCacheKey {
-    fn from(
-        profile: &PeqProfile,
-        selected: Option<usize>,
-        active: bool,
-        range: f64,
-        size: Size,
-    ) -> Self {
+    fn from(graph: &PeqGraph, range: f64, size: Size) -> Self {
+        let (profile, selected, active, compact) =
+            (&graph.profile, graph.selected, graph.active, graph.compact);
         Self {
             bands: profile
                 .bands
@@ -537,6 +572,7 @@ impl GraphCacheKey {
                 .collect(),
             selected,
             active,
+            compact,
             range: range.round() as i32,
             width: size.width.round() as i32,
             height: size.height.round() as i32,
@@ -545,7 +581,10 @@ impl GraphCacheKey {
     }
 }
 
-fn plot_rect(bounds: Rectangle) -> Rectangle {
+fn plot_rect(bounds: Rectangle, compact: bool) -> Rectangle {
+    if compact {
+        return Rectangle::new(Point::ORIGIN, bounds.size());
+    }
     Rectangle {
         x: PLOT_LEFT,
         y: PLOT_TOP,
@@ -606,6 +645,14 @@ pub(crate) fn db_to_y(plot: Rectangle, db: f64, range: f64) -> f32 {
     plot.y + (t as f32) * plot.height
 }
 
+/// Like [`db_to_y`] but not pinned to the plot: a curve that leaves the range runs out of the
+/// graph (clipped there) instead of lying flat along its edge.
+fn db_to_y_free(plot: Rectangle, db: f64, range: f64) -> f32 {
+    let clamped = db.clamp(-range * 4.0, range * 4.0);
+    let t = (range - clamped) / (2.0 * range);
+    plot.y + (t as f32) * plot.height
+}
+
 pub(crate) fn y_to_db(plot: Rectangle, y: f32, range: f64) -> f64 {
     if plot.height <= 0.0 {
         return 0.0;
@@ -634,6 +681,153 @@ fn hit_test_node(plot: Rectangle, bands: &[PeqBand], range: f64, p: Point) -> Op
         }
     }
     best.map(|(i, _)| i)
+}
+
+impl PeqGraph {
+    /// The response curves, their fill and the nodes, rasterized with antialiasing at twice the
+    /// graph's size (the window has no MSAA, so canvas paths come out jagged). A curve beyond the
+    /// dB range runs out of the plot and is clipped at its edge.
+    fn raster(&self, size: Size, plot: Rectangle, range: f64) -> Option<iced::widget::image::Handle> {
+        use tiny_skia as sk;
+        const SCALE: f32 = 2.0;
+        let w = (size.width * SCALE).ceil() as u32;
+        let h = (size.height * SCALE).ceil() as u32;
+        let mut pixmap = sk::Pixmap::new(w, h)?;
+        let ts = sk::Transform::from_scale(SCALE, SCALE);
+        let mut clip = sk::Mask::new(w, h)?;
+        clip.fill_path(
+            &sk::PathBuilder::from_rect(sk::Rect::from_xywh(plot.x, plot.y, plot.width, plot.height)?),
+            sk::FillRule::Winding,
+            true,
+            ts,
+        );
+        let paint = |c: Color| {
+            let mut p = sk::Paint::default();
+            p.set_color(sk::Color::from_rgba(c.r, c.g, c.b, c.a).unwrap_or(sk::Color::BLACK));
+            p.anti_alias = true;
+            p
+        };
+        let stroke = |width: f32| sk::Stroke {
+            width,
+            line_cap: sk::LineCap::Round,
+            line_join: sk::LineJoin::Round,
+            ..sk::Stroke::default()
+        };
+        // One point per device pixel column: dense enough that the polyline reads as a curve.
+        let samples = ((plot.width * SCALE).round() as usize).clamp(160, 3200);
+        let trace = |db_at: &dyn Fn(f64) -> f64| -> Vec<(f32, f32)> {
+            (0..=samples)
+                .map(|i| {
+                    let t = i as f32 / samples as f32;
+                    let f = x_to_freq_raw(f64::from(t));
+                    (plot.x + t * plot.width, db_to_y_free(plot, db_at(f), range))
+                })
+                .collect()
+        };
+        let polyline = |pts: &[(f32, f32)]| {
+            let mut pb = sk::PathBuilder::new();
+            let (&(x0, y0), rest) = pts.split_first()?;
+            pb.move_to(x0, y0);
+            for &(x, y) in rest {
+                pb.line_to(x, y);
+            }
+            pb.finish()
+        };
+
+        if !self.compact
+            && let Some(band) = self.selected.and_then(|i| self.profile.bands.get(i))
+            && band.enabled
+        {
+            let pts = trace(&|f| band.magnitude_db(f, PEQ_RESPONSE_SAMPLE_RATE));
+            if let Some(path) = polyline(&pts) {
+                pixmap.stroke_path(
+                    &path,
+                    &paint(theme::with_alpha(theme::t().positive, 0.6)),
+                    &stroke(1.5),
+                    ts,
+                    Some(&clip),
+                );
+            }
+        }
+
+        let curve_color = if self.active {
+            theme::t().active
+        } else {
+            theme::t().text_mute
+        };
+        let fill_color = theme::with_alpha(curve_color, if self.active { 0.16 } else { 0.08 });
+        let pts = trace(&|f| self.profile.response_db(f));
+        let zero_y = db_to_y(plot, 0.0, range);
+        if let (Some(&(x0, _)), Some(&(x1, _))) = (pts.first(), pts.last()) {
+            let mut pb = sk::PathBuilder::new();
+            pb.move_to(x0, zero_y);
+            for &(x, y) in &pts {
+                pb.line_to(x, y);
+            }
+            pb.line_to(x1, zero_y);
+            pb.close();
+            if let Some(area) = pb.finish() {
+                pixmap.fill_path(&area, &paint(fill_color), sk::FillRule::Winding, ts, Some(&clip));
+            }
+        }
+        if let Some(path) = polyline(&pts) {
+            pixmap.stroke_path(
+                &path,
+                &paint(curve_color),
+                &stroke(if self.compact { 1.75 } else { 2.25 }),
+                ts,
+                Some(&clip),
+            );
+        }
+
+        if !self.compact {
+            for (i, band) in self.profile.bands.iter().enumerate() {
+                let np = node_pos(plot, band, range);
+                let is_sel = self.selected == Some(i);
+                let radius = if is_sel { 9.0 } else { 7.5 };
+                let Some(circle) = sk::PathBuilder::from_circle(np.x, np.y, radius) else {
+                    continue;
+                };
+                let (fill, ring, ring_w) = if band.enabled {
+                    (
+                        if is_sel {
+                            theme::t().warm
+                        } else if self.active {
+                            theme::t().active
+                        } else {
+                            theme::t().line_strong
+                        },
+                        if is_sel { theme::t().text_strong } else { theme::t().background },
+                        if is_sel { 1.75 } else { 1.25 },
+                    )
+                } else {
+                    (
+                        theme::t().surface_deep,
+                        if is_sel { theme::t().warm } else { theme::t().text_mute },
+                        1.25,
+                    )
+                };
+                pixmap.fill_path(&circle, &paint(fill), sk::FillRule::Winding, ts, None);
+                pixmap.stroke_path(&circle, &paint(ring), &stroke(ring_w), ts, None);
+            }
+        }
+
+        // Straight alpha for iced; clear pixels take the curve's colour so that filtering the
+        // half-size image leaves no dark fringe along the edges.
+        let edge = sk::Color::from_rgba(curve_color.r, curve_color.g, curve_color.b, 1.0)
+            .unwrap_or(sk::Color::BLACK)
+            .to_color_u8();
+        let mut bytes = Vec::with_capacity((w * h * 4) as usize);
+        for px in pixmap.pixels() {
+            if px.alpha() == 0 {
+                bytes.extend_from_slice(&[edge.red(), edge.green(), edge.blue(), 0]);
+            } else {
+                let c = px.demultiply();
+                bytes.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+            }
+        }
+        Some(iced::widget::image::Handle::from_rgba(w, h, bytes))
+    }
 }
 
 impl canvas::Program<Message> for PeqGraph {
@@ -666,7 +860,7 @@ impl canvas::Program<Message> for PeqGraph {
         match event {
             iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 let p = cursor.position_in(bounds)?;
-                let plot = plot_rect(bounds);
+                let plot = plot_rect(bounds, self.compact);
                 let range = db_range_for(&self.profile);
                 if let Some(idx) = hit_test_node(plot, &self.profile.bands, range, p) {
                     let now = std::time::Instant::now();
@@ -710,7 +904,7 @@ impl canvas::Program<Message> for PeqGraph {
             }
             iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
                 let idx = state.dragging?;
-                let plot = plot_rect(bounds);
+                let plot = plot_rect(bounds, self.compact);
                 let range = state
                     .drag_range
                     .unwrap_or_else(|| db_range_for(&self.profile));
@@ -757,11 +951,12 @@ impl canvas::Program<Message> for PeqGraph {
             }
             iced::Event::Mouse(mouse::Event::WheelScrolled { delta }) => {
                 let p = cursor.position_in(bounds)?;
-                let plot = plot_rect(bounds);
+                let plot = plot_rect(bounds, self.compact);
                 let range = state
                     .drag_range
                     .unwrap_or_else(|| db_range_for(&self.profile));
-                let target = hit_test_node(plot, &self.profile.bands, range, p).or(self.selected)?;
+                // Only over a node: elsewhere the wheel scrolls the page.
+                let target = hit_test_node(plot, &self.profile.bands, range, p)?;
                 let band = self.profile.bands.get(target)?;
                 let steps: f64 = match delta {
                     mouse::ScrollDelta::Lines { y, .. } => {
@@ -809,7 +1004,7 @@ impl canvas::Program<Message> for PeqGraph {
         let range = state
             .drag_range
             .unwrap_or_else(|| db_range_for(&self.profile));
-        let key = GraphCacheKey::from(&self.profile, self.selected, self.active, range, bounds.size());
+        let key = GraphCacheKey::from(self, range, bounds.size());
         {
             let mut last = state.last_key.borrow_mut();
             if last.as_ref() != Some(&key) {
@@ -819,27 +1014,39 @@ impl canvas::Program<Message> for PeqGraph {
         }
 
         let geometry = state.cache.draw(renderer, bounds.size(), |frame| {
-            let plot = plot_rect(bounds);
+            let plot = plot_rect(bounds, self.compact);
 
             // Graph frame background
             frame.fill_rectangle(Point::ORIGIN, bounds.size(), theme::t().surface_deep);
-            frame.stroke(
-                &Path::rectangle(Point::new(0.5, 0.5), Size::new(bounds.width - 1.0, bounds.height - 1.0)),
-                Stroke::default().with_color(theme::t().line).with_width(1.0),
-            );
+            if !self.compact {
+                frame.stroke(
+                    &Path::rectangle(
+                        Point::new(0.5, 0.5),
+                        Size::new(bounds.width - 1.0, bounds.height - 1.0),
+                    ),
+                    Stroke::default().with_color(theme::t().line).with_width(1.0),
+                );
+            }
 
-            // Horizontal dB grid lines + axis labels
+            // Horizontal dB grid lines + axis labels (the preview keeps only 0 dB)
             let half = range / 2.0;
-            let db_lines = [range, half, 0.0, -half, -range];
-            for &db in &db_lines {
-                let y = db_to_y(plot, db, range);
+            let db_lines: &[f64] = if self.compact {
+                &[0.0]
+            } else {
+                &[range, half, 0.0, -half, -range]
+            };
+            for &db in db_lines {
+                let y = db_to_y(plot, db, range).round() + 0.5;
                 let is_zero = db.abs() < 0.01;
                 frame.stroke(
                     &Path::line(Point::new(plot.x, y), Point::new(plot.x + plot.width, y)),
                     Stroke::default()
                         .with_color(if is_zero { theme::t().text_mute } else { theme::t().line_soft })
-                        .with_width(if is_zero { 1.2 } else { 1.0 }),
+                        .with_width(1.0),
                 );
+                if self.compact {
+                    continue;
+                }
                 let label = if db > 0.0 {
                     format!("+{}", db as i32)
                 } else {
@@ -847,9 +1054,9 @@ impl canvas::Program<Message> for PeqGraph {
                 };
                 frame.fill_text(CanvasText {
                     content: label,
-                    position: Point::new(plot.x - 5.0, y),
+                    position: Point::new(plot.x - 6.0, y),
                     color: if is_zero { theme::t().text_subtle } else { theme::t().text_mute },
-                    size: iced::Pixels(8.0),
+                    size: iced::Pixels(AXIS_TEXT),
                     align_x: iced::alignment::Horizontal::Right.into(),
                     align_y: iced::alignment::Vertical::Center,
                     font: theme::canvas_font(iced::font::Weight::Normal),
@@ -858,146 +1065,44 @@ impl canvas::Program<Message> for PeqGraph {
             }
 
             // Vertical log-frequency grid lines + axis labels
-            for &(hz, label) in &FREQ_TICKS {
-                let x = freq_to_x(plot, hz);
-                frame.stroke(
-                    &Path::line(Point::new(x, plot.y), Point::new(x, plot.y + plot.height)),
-                    Stroke::default().with_color(theme::t().line_soft).with_width(1.0),
-                );
-                frame.fill_text(CanvasText {
-                    content: label.to_owned(),
-                    position: Point::new(x, plot.y + plot.height + 5.0),
-                    color: theme::t().text_mute,
-                    size: iced::Pixels(8.0),
-                    align_x: iced::alignment::Horizontal::Center.into(),
-                    align_y: iced::alignment::Vertical::Top,
-                    font: theme::canvas_font(iced::font::Weight::Normal),
-                    ..CanvasText::default()
-                });
-            }
-
-            let samples = (plot.width.round() as usize).clamp(80, 260);
-            let zero_y = db_to_y(plot, 0.0, range);
-
-            // Selected band's individual frequency response curve (Squig.link accent)
-            if let Some(sel) = self.selected
-                && let Some(band) = self.profile.bands.get(sel)
-                && band.enabled
-            {
-                let sel_path = Path::new(|b| {
-                    for i in 0..=samples {
-                        let t = i as f32 / samples as f32;
-                        let x = plot.x + t * plot.width;
-                        let f = x_to_freq_raw(t as f64);
-                        let db = band.magnitude_db(f, PEQ_RESPONSE_SAMPLE_RATE);
-                        let y = db_to_y(plot, db, range);
-                        if i == 0 {
-                            b.move_to(Point::new(x, y));
-                        } else {
-                            b.line_to(Point::new(x, y));
-                        }
-                    }
-                });
-                frame.stroke(
-                    &sel_path,
-                    Stroke::default()
-                        .with_color(theme::with_alpha(theme::t().positive, 0.55))
-                        .with_width(1.3),
-                );
-            }
-
-            // Combined frequency response curve + translucent area fill to 0 dB
-            let mut pts = Vec::with_capacity(samples + 1);
-            for i in 0..=samples {
-                let t = i as f32 / samples as f32;
-                let x = plot.x + t * plot.width;
-                let f = x_to_freq_raw(t as f64);
-                let db = self.profile.response_db(f);
-                let y = db_to_y(plot, db, range);
-                pts.push(Point::new(x, y));
-            }
-
-            let curve_color = if self.active {
-                theme::t().active
-            } else {
-                theme::t().text_mute
-            };
-            let fill_color = if self.active {
-                theme::with_alpha(theme::t().active, 0.14)
-            } else {
-                theme::with_alpha(theme::t().text_mute, 0.07)
-            };
-
-            if let (Some(&first), Some(&last)) = (pts.first(), pts.last()) {
-                let fill_path = Path::new(|b| {
-                    b.move_to(Point::new(first.x, zero_y));
-                    for &p in &pts {
-                        b.line_to(p);
-                    }
-                    b.line_to(Point::new(last.x, zero_y));
-                    b.close();
-                });
-                frame.fill(&fill_path, fill_color);
-
-                let stroke_path = Path::new(|b| {
-                    b.move_to(first);
-                    for &p in &pts[1..] {
-                        b.line_to(p);
-                    }
-                });
-                frame.stroke(
-                    &stroke_path,
-                    Stroke::default().with_color(curve_color).with_width(2.0),
-                );
-            }
-
-            // Filter nodes
-            for (i, band) in self.profile.bands.iter().enumerate() {
-                let np = node_pos(plot, band, range);
-                let is_sel = self.selected == Some(i);
-                let radius = if is_sel { 8.5 } else { 7.0 };
-
-                if band.enabled {
-                    let node_fill = if is_sel {
-                        theme::t().warm
-                    } else if self.active {
-                        theme::t().active
-                    } else {
-                        theme::t().line_strong
-                    };
-                    frame.fill(&Path::circle(np, radius), node_fill);
+            if !self.compact {
+                for &(hz, label) in &FREQ_TICKS {
+                    let x = freq_to_x(plot, hz).round() + 0.5;
                     frame.stroke(
-                        &Path::circle(np, radius),
-                        Stroke::default()
-                            .with_color(if is_sel { theme::t().text_strong } else { theme::t().background })
-                            .with_width(if is_sel { 1.5 } else { 1.0 }),
+                        &Path::line(Point::new(x, plot.y), Point::new(x, plot.y + plot.height)),
+                        Stroke::default().with_color(theme::t().line_soft).with_width(1.0),
                     );
+                    frame.fill_text(CanvasText {
+                        content: label.to_owned(),
+                        position: Point::new(x, plot.y + plot.height + 6.0),
+                        color: theme::t().text_mute,
+                        size: iced::Pixels(AXIS_TEXT),
+                        align_x: iced::alignment::Horizontal::Center.into(),
+                        align_y: iced::alignment::Vertical::Top,
+                        font: theme::canvas_font(iced::font::Weight::Normal),
+                        ..CanvasText::default()
+                    });
+                }
+            }
+
+            // Curves and nodes: antialiased offscreen (canvas paths are not, without MSAA)
+            if let Some(handle) = self.raster(bounds.size(), plot, range) {
+                frame.draw_image(Rectangle::new(Point::ORIGIN, bounds.size()), &handle);
+            }
+
+            // Node numbers, drawn over the nodes
+            if !self.compact {
+                for (i, band) in self.profile.bands.iter().enumerate() {
+                    let np = node_pos(plot, band, range);
+                    let is_sel = self.selected == Some(i);
                     frame.fill_text(CanvasText {
                         content: format!("{}", i + 1),
                         position: np,
-                        color: theme::t().on_fill,
-                        size: iced::Pixels(8.5),
+                        color: if band.enabled { theme::t().on_fill } else { theme::t().text_mute },
+                        size: iced::Pixels(if is_sel { 10.0 } else { 9.0 }),
                         font: theme::canvas_font(bold().weight),
                         align_x: iced::alignment::Horizontal::Center.into(),
                         align_y: iced::alignment::Vertical::Center,
-                        ..CanvasText::default()
-                    });
-                } else {
-                    frame.fill(&Path::circle(np, radius), theme::t().surface_deep);
-                    frame.stroke(
-                        &Path::circle(np, radius),
-                        Stroke::default()
-                            .with_color(if is_sel { theme::t().warm } else { theme::t().text_mute })
-                            .with_width(1.2),
-                    );
-                    frame.fill_text(CanvasText {
-                        content: format!("{}", i + 1),
-                        position: np,
-                        color: theme::t().text_mute,
-                        size: iced::Pixels(8.0),
-                        align_x: iced::alignment::Horizontal::Center.into(),
-                        align_y: iced::alignment::Vertical::Center,
-                        font: theme::canvas_font(iced::font::Weight::Normal),
                         ..CanvasText::default()
                     });
                 }
@@ -1032,9 +1137,9 @@ impl canvas::Program<Message> for PeqGraph {
                 };
                 frame.fill_text(CanvasText {
                     content: hud,
-                    position: Point::new(plot.x + plot.width - 4.0, plot.y + 2.0),
+                    position: Point::new(plot.x + plot.width - 6.0, plot.y + 4.0),
                     color: theme::t().positive,
-                    size: iced::Pixels(9.0),
+                    size: iced::Pixels(AXIS_TEXT + 1.0),
                     font: theme::canvas_font(bold().weight),
                     align_x: iced::alignment::Horizontal::Right.into(),
                     align_y: iced::alignment::Vertical::Top,
@@ -1059,7 +1164,7 @@ impl canvas::Program<Message> for PeqGraph {
             return mouse::Interaction::Grabbing;
         }
         if let Some(p) = cursor.position_in(bounds) {
-            let plot = plot_rect(bounds);
+            let plot = plot_rect(bounds, self.compact);
             let range = db_range_for(&self.profile);
             if hit_test_node(plot, &self.profile.bands, range, p).is_some() {
                 return mouse::Interaction::Grab;
@@ -1073,65 +1178,7 @@ fn x_to_freq_raw(t: f64) -> f64 {
     (PEQ_MIN_FREQ.ln() + t.clamp(0.0, 1.0) * (PEQ_MAX_FREQ.ln() - PEQ_MIN_FREQ.ln())).exp()
 }
 
-// ---------- Compact Lonetrail Button / Input Styles ----------
-
-fn truncate_name(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars {
-        s.to_owned()
-    } else {
-        let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
-        out.push('…');
-        out
-    }
-}
-
-fn preset_chip<'a>(
-    label: String,
-    active: bool,
-    locked: bool,
-    msg: Option<Message>,
-) -> Element<'a, Message> {
-    button(
-        container(text(label).size(9).font(bold()))
-            .width(Length::Fill)
-            .align_x(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .padding([6, 4])
-    .style(chip_style(active, locked))
-    .on_press_maybe(msg)
-    .into()
-}
-
-fn small_action_btn<'a>(
-    label: &'a str,
-    accent: bool,
-    locked: bool,
-    msg: Option<Message>,
-) -> Element<'a, Message> {
-    button(text(theme::hud(label)).size(theme::t().pick(9.0, 11.0)).font(bold()))
-        .padding([5, 10])
-        .style(chip_style(accent, locked))
-        .on_press_maybe(msg)
-        .into()
-}
-
-fn small_step_btn<'a>(
-    label: &'a str,
-    locked: bool,
-    msg: Option<Message>,
-) -> Element<'a, Message> {
-    button(
-        container(text(label).size(10).font(bold()))
-            .width(Length::Fill)
-            .align_x(Alignment::Center),
-    )
-    .width(22)
-    .padding([3, 2])
-    .style(chip_style(false, locked))
-    .on_press_maybe(msg)
-    .into()
-}
+// ---------- Button styles ----------
 
 fn chip_style(active: bool, locked: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
     move |_t, s| {
@@ -1155,25 +1202,6 @@ fn chip_style(active: bool, locked: bool) -> impl Fn(&iced::Theme, button::Statu
             },
             border: theme::control_border(
                 if active { theme::t().active_border } else { theme::t().line },
-                theme::t().radius.control,
-            ),
-            ..Default::default()
-        }
-    }
-}
-
-fn type_chip_style(locked: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
-    move |_t, s| {
-        let hover = !locked && matches!(s, button::Status::Hovered);
-        button::Style {
-            background: Some(Background::Color(if hover {
-                theme::t().pick(theme::t().line_soft, theme::t().hover)
-            } else {
-                theme::t().surface_deep
-            })),
-            text_color: if locked { theme::t().text_mute } else { theme::t().positive },
-            border: theme::control_border(
-                if hover { theme::t().positive } else { theme::t().line },
                 theme::t().radius.control,
             ),
             ..Default::default()
@@ -1236,27 +1264,6 @@ fn delete_chip_style(_t: &iced::Theme, s: button::Status) -> button::Style {
     }
 }
 
-fn peq_input_style(_t: &iced::Theme, status: text_input::Status) -> text_input::Style {
-    let focused = matches!(status, text_input::Status::Focused { .. });
-    text_input::Style {
-        background: Background::Color(
-            theme::t().pick(theme::t().surface_deep, theme::t().field),
-        ),
-        border: theme::control_border(
-            if focused {
-                theme::t().active
-            } else {
-                theme::t().pick(theme::t().line, Color::TRANSPARENT)
-            },
-            theme::t().radius.field,
-        ),
-        icon: theme::t().text_mute,
-        placeholder: theme::t().text_mute,
-        value: theme::t().text,
-        selection: theme::with_alpha(theme::t().active, 0.35),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1280,5 +1287,39 @@ mod tests {
         assert!((y_to_db(plot, db_to_y(plot, 12.0, 12.0), 12.0) - 12.0).abs() < 0.1);
         assert!((y_to_db(plot, db_to_y(plot, 0.0, 12.0), 12.0)).abs() < 0.1);
         assert!((y_to_db(plot, db_to_y(plot, -6.5, 12.0), 12.0) + 6.5).abs() < 0.1);
+    }
+
+    #[test]
+    fn free_db_mapping_runs_past_the_plot_instead_of_flattening() {
+        let plot = Rectangle::new(Point::new(0.0, 10.0), Size::new(400.0, 100.0));
+        // In range both mappings agree; beyond it only the pinned one stops at the edge.
+        assert_eq!(db_to_y_free(plot, 6.0, 12.0), db_to_y(plot, 6.0, 12.0));
+        assert_eq!(db_to_y(plot, -40.0, 12.0), plot.y + plot.height);
+        assert!(db_to_y_free(plot, -40.0, 12.0) > plot.y + plot.height);
+        assert!(db_to_y_free(plot, -1.0e9, 12.0).is_finite());
+    }
+
+    #[test]
+    fn curve_layer_is_twice_the_graph_size() {
+        let graph = PeqGraph {
+            profile: PeqProfile::builtin_presets().remove(1),
+            selected: Some(0),
+            active: true,
+            interactive: true,
+            compact: false,
+        };
+        let size = Size::new(300.0, 120.0);
+        let plot = plot_rect(Rectangle::new(Point::ORIGIN, size), false);
+        let handle = graph.raster(size, plot, 12.0).expect("raster");
+        match handle {
+            iced::widget::image::Handle::Rgba { width, height, ref pixels, .. } => {
+                assert_eq!((width, height), (600, 240));
+                assert_eq!(pixels.len(), 600 * 240 * 4);
+                // Something was drawn, and clear pixels stay clear.
+                assert!(pixels.chunks(4).any(|p| p[3] == 255));
+                assert!(pixels.chunks(4).any(|p| p[3] == 0));
+            }
+            _ => panic!("expected an RGBA handle"),
+        }
     }
 }

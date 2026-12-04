@@ -84,12 +84,15 @@ impl App {
                 }
             } else if !ignored {
                 // A focused text_input consumed this Escape to unfocus itself; stop here.
-            } else if self.audio_open && self.peq_ui.saving_profile {
-                self.peq_ui.saving_profile = false;
             } else if self.queue_open || self.audio_open || self.playlist_add_open {
                 self.queue_open = false;
                 self.audio_open = false;
                 self.playlist_add_open = false;
+            } else if self.peq_ui.saving_profile
+                && self.active_tab == Tab::Settings
+                && self.settings_section == crate::SettingsSection::Equalizer
+            {
+                // The equalizer page's "save as" bar
                 self.peq_ui.saving_profile = false;
             } else if self.tag_draft.is_some() {
                 self.close_tag_editor();

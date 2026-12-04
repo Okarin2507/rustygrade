@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::pages::DetailCtx;
 
 use rustygrade_core::{
-    Album, DirectVolumeBridge, DisplayBackend, ExtraMap, GpuPreference, PerformanceMode, PeqBand,
+    Album, DirectVolumeBridge, DisplayBackend, ExtraMap, GpuPreference, PeqBand,
     PeqProfile, SmartRule,
 };
 
@@ -17,9 +17,7 @@ impl fmt::Display for GpuOption {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             GpuPreference::Igpu => f.write_str("iGPU"),
-            GpuPreference::Auto => f.write_str("Hybrid"),
             GpuPreference::Dgpu => f.write_str("dGPU"),
-            GpuPreference::Software => f.write_str("CPU"),
         }
     }
 }
@@ -33,19 +31,6 @@ impl fmt::Display for DisplayOption {
             DisplayBackend::Auto => f.write_str("Auto (Wayland / X11)"),
             DisplayBackend::Wayland => f.write_str("Wayland"),
             DisplayBackend::X11 => f.write_str("X11 / XWayland"),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PerfOption(pub PerformanceMode);
-
-impl fmt::Display for PerfOption {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            PerformanceMode::Auto => f.write_str("Auto (Follow Power Profile)"),
-            PerformanceMode::Performance => f.write_str("Performance"),
-            PerformanceMode::PowerSaver => f.write_str("Power Saver (Animations Off)"),
         }
     }
 }
@@ -133,6 +118,14 @@ impl fmt::Display for SmartSortOption {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&crate::theme::hud(self.label))
     }
+}
+
+/// The two pages of Settings: the general options, and the parametric equalizer editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsSection {
+    #[default]
+    General,
+    Equalizer,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

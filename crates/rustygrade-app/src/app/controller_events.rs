@@ -7,7 +7,6 @@ use iced::Task;
 use rustygrade_core::{
     Album, CollectionsData, CoverPalette, ExtraMap, SmartPlaylistData, SmartPlaylists,
 };
-use rustygrade_linux::RenderTier;
 
 use super::{AlbumKey, App, Message, PlaylistView, Tab};
 use crate::controller::{ControllerEvent, WindowAction};
@@ -206,8 +205,6 @@ impl App {
                 if let Some(tok) = discogs_token {
                     self.settings.discogs_token = tok;
                 }
-                self.render_tier =
-                    RenderTier::resolve(self.settings.performance_mode, self.power_profile);
                 self.sync_artwork_providers();
                 self.refresh_theme();
                 return self.sync_animations();

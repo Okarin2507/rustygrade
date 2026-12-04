@@ -197,7 +197,7 @@ pub async fn run_coordinator(
     );
     let mut ppd_rx = Some(ppd_rx);
     let mut scheme_rx = Some(rustygrade_linux::portal::watch_color_scheme());
-    let render_tier = RenderTier::resolve(startup.settings.performance_mode, power_profile);
+    let render_tier = RenderTier::resolve(power_profile);
     mpv.set_poll_interval(Duration::from_millis(render_tier.poll_interval_ms));
     let _ = ui_tx.send(ControllerEvent::PowerTierChanged {
         profile: power_profile,
@@ -737,7 +737,7 @@ impl Coordinator {
     }
 
     pub(super) fn apply_render_tier(&mut self) {
-        self.render_tier = RenderTier::resolve(self.settings.performance_mode, self.power_profile);
+        self.render_tier = RenderTier::resolve(self.power_profile);
         let interval = Duration::from_millis(self.render_tier.poll_interval_ms);
         self.mpv.set_poll_interval(interval);
         self.crossfade.set_poll_interval(interval);

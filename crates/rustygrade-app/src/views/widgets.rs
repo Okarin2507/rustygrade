@@ -332,7 +332,7 @@ pub(crate) fn orbit_tooltip_verbatim<'a>(
     .into()
 }
 
-pub(super) fn orbit_section<'a>(
+pub(crate) fn orbit_section<'a>(
     title: &str,
     dot_color: Color,
     body: Element<'a, Message>,

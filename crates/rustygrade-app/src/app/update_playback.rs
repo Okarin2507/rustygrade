@@ -4,7 +4,7 @@ use iced::Task;
 use iced::widget::operation;
 use rustygrade_core::Track;
 
-use super::{App, LibraryMode, Message, PlaylistView, Tab};
+use super::{App, LibraryMode, Message, PlaylistView, SettingsSection, Tab};
 use crate::controller::{ControllerCommand, NoticeKind};
 use crate::library_view::{LibrarySort, artist_key};
 use crate::pages;
@@ -449,16 +449,19 @@ impl App {
                 self.playlist_add_open = false;
                 if self.audio_open {
                     let _ = self.cmd_tx.send(ControllerCommand::RefreshDevices);
-                } else {
-                    self.peq_ui.saving_profile = false;
                 }
                 Task::none()
             }
-            Message::SetAudioOutputTab(on) => {
-                self.audio_output_tab = on;
-                if on {
+            Message::OpenEqualizer => {
+                self.audio_open = false;
+                self.settings_section = SettingsSection::Equalizer;
+                Task::done(Message::SelectTab(Tab::Settings))
+            }
+            Message::SetSettingsSection(section) => {
+                if section != SettingsSection::Equalizer {
                     self.peq_ui.saving_profile = false;
                 }
+                self.settings_section = section;
                 Task::none()
             }
             Message::SetFsLyricsTab(on) => {

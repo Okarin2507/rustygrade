@@ -79,11 +79,19 @@ impl App {
             "play" => go(Message::PlayAllLibrary),
             "queue" => go(Message::ToggleQueuePanel),
             "pladd" => go(Message::TogglePlaylistAddPanel),
-            "eq" => go(Message::ToggleAudioPanel),
-            "output" => {
-                go(Message::ToggleAudioPanel);
-                go(Message::SetAudioOutputTab(true));
+            // The sound popup (output, equalizer quick controls, ReplayGain, crossfade)
+            "eq" | "output" => go(Message::ToggleAudioPanel),
+            "eqpage" => go(Message::OpenEqualizer),
+            "eqband" => go(Message::PeqSelectBand(Some(0))),
+            "eqpreset" => {
+                go(Message::SetEqEnabled(true));
+                go(Message::SelectPeqProfile("V-SHAPE".to_owned()));
             }
+            "eqdown" => tasks.push(iced::widget::operation::snap_to(
+                iced::widget::Id::new(crate::peq_ui::EQ_PAGE_SCROLL),
+                iced::widget::scrollable::RelativeOffset { x: Some(0.0), y: Some(1.0) },
+            )),
+            "general" => go(Message::SetSettingsSection(crate::SettingsSection::General)),
             "settings" => go(Message::SelectTab(Tab::Settings)),
             "favorites" => go(Message::OpenFavorites),
             "artists" => {
