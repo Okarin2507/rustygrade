@@ -695,6 +695,14 @@ impl App {
                 }
                 self.artwork_keys_typed()
             }
+            Message::RefreshArtistPictures => {
+                let clear = self.refresh_artist_pictures();
+                let toast = self.toasts.push(
+                    NoticeKind::Info,
+                    "ARTIST_PICTURES_CLEARED // RE-FETCHING ON NEXT ARTISTS VIEW".to_owned(),
+                );
+                super::batch_tasks(vec![clear, toast])
+            }
             Message::DiscogsTokenChanged(v) => {
                 self.settings.discogs_token = v;
                 self.artwork_keys_typed()

@@ -1227,6 +1227,7 @@ impl App {
             | Message::ToggleArtworkKeysVisible
             | Message::ToggleArtistSource(..)
             | Message::ArtistKeyChanged(..)
+            | Message::RefreshArtistPictures
             | Message::ToggleWatchFolders(_)
             | Message::ToggleStartupScan(_)
             | Message::ToggleAutoReplayGain(_)

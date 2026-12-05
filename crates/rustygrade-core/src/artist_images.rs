@@ -69,6 +69,32 @@ pub fn save_artist_image(key: &str, bytes: &[u8]) -> Result<PathBuf, CoverError>
     Ok(dest)
 }
 
+/// Removes every cached artist picture (`a_*.jpg`) and `misses.json` from `~/.rustygrade/artists`
+/// so artists are looked up again on the next visit. Blocking.
+pub fn clear_artist_images() -> std::io::Result<usize> {
+    let dir = artist_image_dir();
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let is_managed = (name.starts_with("a_") && name.ends_with(".jpg"))
+            || name.starts_with(".a_tmp.")
+            || name == "misses.json"
+            || name == "misses.json.bak";
+        if is_managed && fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 /// Artists no service had a picture for, by key, with the Unix time of the lookup.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -165,6 +191,25 @@ mod tests {
             assert!(!back.is_fresh("someone", now));
             back.prune(now);
             assert_eq!(back.misses.keys().collect::<Vec<_>>(), ["nobody"]);
+        });
+    }
+
+    #[test]
+    fn clear_artist_images_removes_pictures_and_misses_but_keeps_unrelated_files() {
+        let dir = TempDir::new("artist-clear");
+        with_test_app_dir(dir.path(), || {
+            let pic = save_artist_image("daft punk", &solid_png(100, 100, [1, 2, 3])).unwrap();
+            let mut m = ArtistImageMisses::default();
+            m.misses.insert("nobody".to_owned(), 100);
+            m.save().unwrap();
+            let keep = artist_image_dir().join("notes.txt");
+            fs::write(&keep, b"keep").unwrap();
+
+            let removed = clear_artist_images().unwrap();
+            assert!(removed >= 2);
+            assert!(!pic.exists());
+            assert_eq!(ArtistImageMisses::load(), ArtistImageMisses::default());
+            assert!(keep.exists());
         });
     }
 }

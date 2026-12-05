@@ -30,7 +30,7 @@ use iced::Task;
 use iced::futures::SinkExt;
 use iced::widget::image::Handle;
 use rustygrade_core::artist_images::{
-    ArtistImageMisses, artist_image_path, save_artist_image,
+    ArtistImageMisses, artist_image_path, clear_artist_images, save_artist_image,
 };
 use rustygrade_linux::artwork_lookup::{
     ArtistPicture, ArtistSources, is_generic_artist, now_unix_u64, shared_resolver,
@@ -74,7 +74,10 @@ pub enum ArtistArtEvent {
         found: Vec<(String, PathBuf)>,
         missing: Vec<Job>,
         misses: Option<ArtistImageMisses>,
+        epoch: u64,
     },
+    /// Cached artist pictures and `misses.json` were deleted on disk.
+    Cleared(u64),
     /// One artist's result, with the [`ArtistArt::epoch`] its lookup started in.
     Fetched(String, Fetched, u64),
     /// A worker found the queue empty, or gave up after repeated errors in `epoch`.
@@ -116,9 +119,14 @@ pub struct ArtistArt {
     workers: usize,
     /// The services last applied, to tell when one is added.
     sources: ArtistSources,
-    /// Bumped when a service is added: a miss from a lookup started before that is not
-    /// recorded (the artist is asked again with the new service).
+    /// Bumped when a service is added or the cache is cleared: a miss from a lookup started before
+    /// that is not recorded (the artist is asked again).
     epoch: Arc<AtomicU64>,
+    /// Epoch of the latest full cache clear: even `Fetched::Saved` / `Checked` from before this
+    /// epoch are discarded so stale pictures cannot reappear after a refresh.
+    clear_epoch: u64,
+    /// A disk clear is in flight; hold off queuing new disk checks until it completes.
+    clearing: bool,
 }
 
 impl ArtistArt {
@@ -228,9 +236,35 @@ impl App {
         )
     }
 
+    /// Clears all cached artist pictures and misses (in memory and on disk) so artists are
+    /// re-fetched with the current settings and lookup rules.
+    pub(crate) fn refresh_artist_pictures(&mut self) -> Task<Message> {
+        let next_epoch = self.artist_art.epoch.fetch_add(1, Ordering::Relaxed) + 1;
+        self.artist_art.clear_epoch = next_epoch;
+        self.artist_art.clearing = true;
+        self.artist_art.handles.clear();
+        self.artist_art.paths.clear();
+        self.artist_art.seen.clear();
+        self.artist_art.retry.clear();
+        self.artist_art.misses = Some(ArtistImageMisses::default());
+        self.artist_art.misses_dirty = false;
+        self.artist_art.grid_done = false;
+        self.artist_art.lock_queue().clear();
+        Task::perform(
+            async move {
+                let _ = tokio::task::spawn_blocking(clear_artist_images).await;
+                next_epoch
+            },
+            |epoch| Message::ArtistArt(ArtistArtEvent::Cleared(epoch)),
+        )
+    }
+
     /// Checks and queues the artists this session hasn't looked at: `first` (an artist key),
     /// then, with `whole_grid`, every artist, the cards on screen before the rest.
     pub(crate) fn ensure_artist_art(&mut self, first: Option<&str>, whole_grid: bool) -> Task<Message> {
+        if self.artist_art.clearing {
+            return Task::none();
+        }
         if whole_grid {
             self.artist_art.grid_done = true;
         }
@@ -269,9 +303,10 @@ impl App {
             return Task::none();
         }
         let read_misses = self.artist_art.misses.is_none();
+        let epoch = self.artist_art.epoch.load(Ordering::Relaxed);
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || check_on_disk(jobs, read_misses))
+                tokio::task::spawn_blocking(move || check_on_disk(jobs, read_misses, epoch))
                     .await
                     .ok()
             },
@@ -317,11 +352,28 @@ impl App {
     pub(crate) fn handle_artist_art(&mut self, ev: ArtistArtEvent) -> Task<Message> {
         match ev {
             ArtistArtEvent::Idle => Task::none(),
+            ArtistArtEvent::Cleared(epoch) => {
+                if epoch == self.artist_art.clear_epoch {
+                    self.artist_art.clearing = false;
+                    self.artist_art.grid_done = false;
+                    if self.artist_detail_open
+                        && let Some(key) = self.selected_artist.clone()
+                    {
+                        return self.ensure_artist_art(Some(&key), false);
+                    }
+                    return self.ensure_artist_grid_art();
+                }
+                Task::none()
+            }
             ArtistArtEvent::Checked {
                 found,
                 missing,
                 misses,
+                epoch,
             } => {
+                if epoch < self.artist_art.clear_epoch {
+                    return Task::none();
+                }
                 // A later batch may carry a second read of the file; the first one, with the
                 // misses recorded since, wins.
                 if let Some(m) = misses
@@ -357,6 +409,9 @@ impl App {
                 Task::batch([tint, self.start_artist_workers()])
             }
             ArtistArtEvent::Fetched(key, result, epoch) => {
+                if epoch < self.artist_art.clear_epoch {
+                    return Task::none();
+                }
                 if !matches!(result, Fetched::Saved(_))
                     && epoch != self.artist_art.epoch.load(Ordering::Relaxed)
                 {
@@ -442,7 +497,7 @@ impl App {
 }
 
 /// Splits `jobs` into artists with a picture on disk and those without one. Blocking.
-fn check_on_disk(jobs: Vec<Job>, read_misses: bool) -> ArtistArtEvent {
+fn check_on_disk(jobs: Vec<Job>, read_misses: bool, epoch: u64) -> ArtistArtEvent {
     let mut found = Vec::new();
     let mut missing = Vec::new();
     for (key, name) in jobs {
@@ -457,21 +512,28 @@ fn check_on_disk(jobs: Vec<Job>, read_misses: bool) -> ArtistArtEvent {
         found,
         missing,
         misses: read_misses.then(ArtistImageMisses::load),
+        epoch,
     }
 }
 
-/// Fetches and saves one picture. Blocking.
-fn fetch_one(key: &str, name: &str) -> Fetched {
+/// Fetches and saves one picture unless `epoch` advanced past `started` meanwhile (e.g. cache
+/// cleared). Blocking.
+fn fetch_one(key: &str, name: &str, started: u64, epoch: &AtomicU64) -> Fetched {
     static NEVER: AtomicBool = AtomicBool::new(false);
     match shared_resolver().fetch_artist_picture(name, &NEVER) {
-        ArtistPicture::Found(bytes) => match save_artist_image(key, &bytes) {
-            Ok(path) => Fetched::Saved(path),
-            Err(rustygrade_core::covers::CoverError::Io(e)) => {
-                tracing::warn!(error = %e, "artist picture not saved");
-                Fetched::Failed
+        ArtistPicture::Found(bytes) => {
+            if epoch.load(Ordering::Relaxed) != started {
+                return Fetched::Failed;
             }
-            Err(_) => Fetched::Missed,
-        },
+            match save_artist_image(key, &bytes) {
+                Ok(path) => Fetched::Saved(path),
+                Err(rustygrade_core::covers::CoverError::Io(e)) => {
+                    tracing::warn!(error = %e, "artist picture not saved");
+                    Fetched::Failed
+                }
+                Err(_) => Fetched::Missed,
+            }
+        }
         ArtistPicture::NotFound => Fetched::Missed,
         ArtistPicture::Unavailable => Fetched::Off,
         ArtistPicture::Transient => Fetched::Failed,
@@ -505,9 +567,12 @@ fn fetch_worker(
                     last_epoch = started;
                 }
                 let job_key = key.clone();
-                let result = tokio::task::spawn_blocking(move || fetch_one(&job_key, &name))
-                    .await
-                    .unwrap_or(Fetched::Failed);
+                let job_epoch = Arc::clone(&epoch);
+                let result = tokio::task::spawn_blocking(move || {
+                    fetch_one(&job_key, &name, started, &job_epoch)
+                })
+                .await
+                .unwrap_or(Fetched::Failed);
                 let current = epoch.load(Ordering::Relaxed);
                 if current != started {
                     // Sources widened mid-fetch: don't let a stale failure or Off abort the new epoch.

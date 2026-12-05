@@ -179,8 +179,9 @@ pub struct ArtistSummary {
     pub newest_added_at: i64,
 }
 
-/// Well-known artist names containing `/` that must not be split on slash.
-const SLASH_ARTIST_EXCEPTIONS: &[&str] = &[
+/// Well-known single-artist names containing `/`, `,`, or `&` that must not be split.
+const PRESERVED_ARTIST_EXCEPTIONS: &[&str] = &[
+    // Slash-bearing artists
     "ac/dc",
     "22/7",
     "n/a",
@@ -191,6 +192,33 @@ const SLASH_ARTIST_EXCEPTIONS: &[&str] = &[
     "a/n",
     "d/a",
     "r/n",
+    // Comma-bearing artists
+    "tyler, the creator",
+    "earth, wind & fire",
+    "crosby, stills, nash & young",
+    "crosby, stills & nash",
+    "blood, sweat & tears",
+    "emerson, lake & palmer",
+    "peter, paul & mary",
+    "peter, paul and mary",
+    "black country, new road",
+    "me, myself & i",
+    "now, now",
+    // Ampersand-bearing duos/groups (bands of the form "X & The Y" are also kept automatically)
+    "simon & garfunkel",
+    "above & beyond",
+    "mumford & sons",
+    "hall & oates",
+    "daryl hall & john oates",
+    "tegan & sara",
+    "chase & status",
+    "brooks & dunn",
+    "belle & sebastian",
+    "coheed & cambria",
+    "ike & tina turner",
+    "sonny & cher",
+    "sam & dave",
+    "gloria estefan & miami sound machine",
 ];
 
 static FEAT_BRACKET_RX: LazyLock<Regex> = LazyLock::new(|| {
@@ -202,18 +230,53 @@ static PRIMARY_ARTIST_SEP_RX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\x00|[;；、]|\s+[/／×]\s+|\s+(?:feat\.?|ft\.?|featuring)\s+").unwrap()
 });
 
-fn is_slash_artist_exception(s: &str) -> bool {
-    SLASH_ARTIST_EXCEPTIONS
+static AMP_ARTIST_SEP_RX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\s+&\s+|＆").unwrap());
+
+fn is_preserved_artist(s: &str) -> bool {
+    PRESERVED_ARTIST_EXCEPTIONS
         .iter()
         .any(|ex| s.eq_ignore_ascii_case(ex))
+}
+
+fn starts_with_the_word(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    bytes.len() >= 4 && bytes[..3].eq_ignore_ascii_case(b"the") && bytes[3].is_ascii_whitespace()
+}
+
+/// Splits on spaced `&` or full-width `＆`, except when the right-hand side begins with `"The "`
+/// (preserving band names like `Tom Petty & The Heartbreakers` or `Kool & The Gang`).
+fn split_ampersand(s: &str) -> Vec<&str> {
+    if is_preserved_artist(s) {
+        return vec![s];
+    }
+    let mut parts = Vec::new();
+    let mut start = 0;
+    for m in AMP_ARTIST_SEP_RX.find_iter(s) {
+        let rest = s[m.end()..].trim_start();
+        if starts_with_the_word(rest) {
+            continue;
+        }
+        let head = s[start..m.start()].trim();
+        if !head.is_empty() {
+            parts.push(head);
+        }
+        start = m.end();
+    }
+    let tail = s[start..].trim();
+    if !tail.is_empty() {
+        parts.push(tail);
+    }
+    parts
 }
 
 /// Splits a multi-artist credit into individual trimmed artist names, preserving order and
 /// deduplicating case-insensitively.
 ///
-/// Splits on `;`/`；`, `、`, `/`/`／` (while keeping whitelisted names like `AC/DC` and `22/7`),
-/// `feat.`/`ft.`/`featuring` (inline or parenthesized/bracketed), ` × `, and NUL bytes. Keeps `&`
-/// and `,` intact so names like `Simon & Garfunkel` or `Tyler, The Creator` stay whole.
+/// Splits on `;`/`；`, `、`, `,`/`，`, `/`/`／`, spaced `&`/`＆`, `feat.`/`ft.`/`featuring`
+/// (inline or parenthesized/bracketed), ` × `, and NUL bytes, while preserving whitelisted names
+/// (such as `AC/DC`, `22/7`, `Tyler, The Creator`, `Earth, Wind & Fire`, `Simon & Garfunkel`) and
+/// `"X & The Y"` band names.
 pub fn split_artists(raw: &str) -> Vec<&str> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -247,7 +310,8 @@ pub fn split_artists(raw: &str) -> Vec<&str> {
         chunks.push(tail);
     }
 
-    // 2. Split on unambiguous delimiters, then on bare `/` unless the segment is whitelisted.
+    // 2. Split on unambiguous delimiters, then `,`/`，`, then bare `/`/`／`, then spaced `&`/`＆`,
+    //    checking `PRESERVED_ARTIST_EXCEPTIONS` before each stage.
     let mut out: Vec<&str> = Vec::with_capacity(chunks.len());
     let mut seen: HashSet<String> = HashSet::new();
 
@@ -257,15 +321,43 @@ pub fn split_artists(raw: &str) -> Vec<&str> {
             if piece.is_empty() {
                 continue;
             }
-            if piece.contains(['/', '／']) && !is_slash_artist_exception(piece) {
-                for sub in piece.split(['/', '／']) {
-                    let sub = sub.trim();
-                    if !sub.is_empty() && seen.insert(sub.to_lowercase()) {
-                        out.push(sub);
+            if is_preserved_artist(piece) {
+                if seen.insert(piece.to_lowercase()) {
+                    out.push(piece);
+                }
+                continue;
+            }
+            let comma_parts: Vec<&str> = if piece.contains([',', '，']) {
+                piece
+                    .split([',', '，'])
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect()
+            } else {
+                vec![piece]
+            };
+            for cp in comma_parts {
+                if is_preserved_artist(cp) {
+                    if seen.insert(cp.to_lowercase()) {
+                        out.push(cp);
+                    }
+                    continue;
+                }
+                let slash_parts: Vec<&str> = if cp.contains(['/', '／']) {
+                    cp.split(['/', '／'])
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                } else {
+                    vec![cp]
+                };
+                for sp in slash_parts {
+                    for ap in split_ampersand(sp) {
+                        if !ap.is_empty() && seen.insert(ap.to_lowercase()) {
+                            out.push(ap);
+                        }
                     }
                 }
-            } else if seen.insert(piece.to_lowercase()) {
-                out.push(piece);
             }
         }
     }
@@ -365,13 +457,36 @@ mod tests {
             split_artists("milet × Aimer × 幾田りら"),
             vec!["milet", "Aimer", "幾田りら"]
         );
-        // Preserves whitelisted slash artists, ampersand duos, commas, and non-separator substrings.
+        assert_eq!(
+            split_artists("Wuthering Waves, Aurora Sky & Laura Shigihara"),
+            vec!["Wuthering Waves", "Aurora Sky", "Laura Shigihara"]
+        );
+        assert_eq!(
+            split_artists("HOYO-MiX，陈致逸"),
+            vec!["HOYO-MiX", "陈致逸"]
+        );
+        assert_eq!(
+            split_artists("Revo & 梶浦由記"),
+            vec!["Revo", "梶浦由記"]
+        );
+        // Preserves whitelisted slash/comma/ampersand artists, "X & The Y" bands, and non-separator substrings.
         assert_eq!(split_artists("AC/DC"), vec!["AC/DC"]);
         assert_eq!(split_artists("AC/DC; Metallica"), vec!["AC/DC", "Metallica"]);
         assert_eq!(split_artists("AC/DC / Metallica"), vec!["AC/DC", "Metallica"]);
         assert_eq!(split_artists("22/7"), vec!["22/7"]);
         assert_eq!(split_artists("Simon & Garfunkel"), vec!["Simon & Garfunkel"]);
+        assert_eq!(
+            split_artists("Ado, Simon & Garfunkel"),
+            vec!["Ado", "Simon & Garfunkel"]
+        );
         assert_eq!(split_artists("Tyler, The Creator"), vec!["Tyler, The Creator"]);
+        assert_eq!(split_artists("Earth, Wind & Fire"), vec!["Earth, Wind & Fire"]);
+        assert_eq!(
+            split_artists("Tom Petty & The Heartbreakers"),
+            vec!["Tom Petty & The Heartbreakers"]
+        );
+        assert_eq!(split_artists("Kool & The Gang"), vec!["Kool & The Gang"]);
+        assert_eq!(split_artists("R&B"), vec!["R&B"]);
         assert_eq!(split_artists("Daft Punk"), vec!["Daft Punk"]);
         assert_eq!(split_artists("Taylor Swift"), vec!["Taylor Swift"]);
         assert_eq!(split_artists("SPY×FAMILY"), vec!["SPY×FAMILY"]);

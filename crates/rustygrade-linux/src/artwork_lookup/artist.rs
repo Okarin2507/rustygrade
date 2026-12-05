@@ -24,8 +24,8 @@ use tracing::debug;
 
 use super::discogs::strip_discogs_disambig;
 use super::normalize::{
-    collapse_spaces, escape_lucene, is_generic_artist, is_valid_mbid, normalize_for_match,
-    normalize_https, validate_download_url,
+    collapse_spaces, contains_cjk, escape_lucene, is_generic_artist, is_valid_mbid,
+    normalize_for_match, normalize_https, validate_download_url,
 };
 use super::{FetchCoverError, MAX_SEARCH_BODY_BYTES, OnlineArtworkResolver, sanitize_token};
 
@@ -333,22 +333,112 @@ fn pick_musicbrainz_artist(body: &Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Extracts the voice-actor credit inside `(CV:...)`, `（CV：...）`, or `[CV:...]` brackets.
+fn extract_cv_inner(s: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = s;
+    while let Some(open_idx) = rest.find(['(', '（', '[']) {
+        let after_open = &rest[open_idx..];
+        let mut chars = after_open.chars();
+        let open = chars.next().unwrap();
+        let close = match open {
+            '(' => ')',
+            '（' => '）',
+            _ => ']',
+        };
+        let body = chars.as_str();
+        let Some(close_idx) = body.find(close) else {
+            break;
+        };
+        let inner = body[..close_idx].trim();
+        let lower = inner.as_bytes();
+        if lower.len() >= 3 && lower[..2].eq_ignore_ascii_case(b"cv") {
+            let after_cv = inner[2..].trim_start();
+            if let Some(val) = after_cv
+                .strip_prefix(':')
+                .or_else(|| after_cv.strip_prefix('：'))
+                .or_else(|| after_cv.strip_prefix('.'))
+            {
+                let val = val.trim();
+                if !val.is_empty() {
+                    out.push(val);
+                }
+            }
+        }
+        rest = &body[close_idx + close.len_utf8()..];
+    }
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ArtistProvider {
+    Deezer,
+    Netease,
+    TheAudioDb,
+    Fanart,
+    Discogs,
+}
+
+/// Provider order for Latin/international names: Deezer first.
+const ORDER_LATIN: [ArtistProvider; 5] = [
+    ArtistProvider::Deezer,
+    ArtistProvider::Netease,
+    ArtistProvider::TheAudioDb,
+    ArtistProvider::Fanart,
+    ArtistProvider::Discogs,
+];
+
+/// Provider order for CJK names: NetEase and curated databases (TheAudioDB, fanart.tv) before
+/// Deezer, because Deezer often serves single/album covers on unmaintained CJK stub artist pages.
+const ORDER_CJK: [ArtistProvider; 5] = [
+    ArtistProvider::Netease,
+    ArtistProvider::TheAudioDb,
+    ArtistProvider::Fanart,
+    ArtistProvider::Deezer,
+    ArtistProvider::Discogs,
+];
+
+fn provider_order(names: &[&str]) -> &'static [ArtistProvider; 5] {
+    if names.iter().any(|n| contains_cjk(n)) {
+        &ORDER_CJK
+    } else {
+        &ORDER_LATIN
+    }
+}
+
 /// Individual non-generic artist names to look up for `name`, splitting multi-artist credits so
-/// services are never queried with separator-joined strings.
+/// services are never queried with separator-joined strings. Also appends voice-actor fallbacks
+/// from `(CV:...)` / `（CV：...）` character credits (e.g. `エミリア(CV:高橋李依)` -> `高橋李依`).
 fn artist_lookup_names(name: &str) -> Vec<&str> {
     if is_generic_artist(name) {
         return Vec::new();
     }
-    rustygrade_core::split_artists(name)
+    let mut out: Vec<&str> = rustygrade_core::split_artists(name)
         .into_iter()
         .filter(|part| !is_generic_artist(part))
-        .collect()
+        .collect();
+    let mut extras: Vec<&str> = Vec::new();
+    for part in &out {
+        for raw_cv in extract_cv_inner(part) {
+            for cv in rustygrade_core::split_artists(raw_cv) {
+                if !is_generic_artist(cv)
+                    && !out.iter().any(|existing| existing.eq_ignore_ascii_case(cv))
+                    && !extras.iter().any(|existing| existing.eq_ignore_ascii_case(cv))
+                {
+                    extras.push(cv);
+                }
+            }
+        }
+    }
+    out.extend(extras);
+    out
 }
 
 impl OnlineArtworkResolver {
     /// Downloads a picture of `artist` from the enabled services, in order. Multi-artist credits
-    /// are split into individual names (`;`, `/`, `feat.`, etc.) so services are asked for each
-    /// artist cleanly without separators. Blocking.
+    /// are split into individual names (`;`, `,`, `/`, `&`, `feat.`, etc.) so services are asked
+    /// for each artist cleanly without separators. CJK names prefer NetEase/TheAudioDB/fanart.tv
+    /// ahead of Deezer. Blocking.
     pub fn fetch_artist_picture(&self, artist: &str, cancel: &AtomicBool) -> ArtistPicture {
         let sources = self.artist_sources();
         if !sources.any_ready() {
@@ -393,93 +483,111 @@ impl OnlineArtworkResolver {
             }
         };
 
-        if sources.deezer {
-            for n in &names {
-                if cancel.load(Ordering::Relaxed) {
-                    return ArtistPicture::Transient;
-                }
-                let r = self
-                    .deezer_artist_picture_urls(n, cancel)
-                    .map(|urls| urls.map(|urls| Lookup { urls, mbid: None }));
-                if let Some(found) = note(r, &mut errored) {
-                    if let Some(pic) = take(&found.urls, &mut errored) {
-                        return pic;
+        for &provider in provider_order(&names) {
+            match provider {
+                ArtistProvider::Deezer if sources.deezer => {
+                    for n in &names {
+                        if cancel.load(Ordering::Relaxed) {
+                            return ArtistPicture::Transient;
+                        }
+                        let r = self
+                            .deezer_artist_picture_urls(n, cancel)
+                            .map(|urls| urls.map(|urls| Lookup { urls, mbid: None }));
+                        if let Some(found) = note(r, &mut errored) {
+                            if let Some(pic) = take(&found.urls, &mut errored) {
+                                return pic;
+                            }
+                            break;
+                        }
                     }
-                    break;
                 }
-            }
-        }
-        if sources.netease {
-            for n in &names {
-                if cancel.load(Ordering::Relaxed) {
-                    return ArtistPicture::Transient;
-                }
-                let r = self
-                    .netease_artist(n, cancel)
-                    .map(|urls| urls.map(|urls| Lookup { urls, mbid: None }));
-                if let Some(found) = note(r, &mut errored) {
-                    if let Some(pic) = take(&found.urls, &mut errored) {
-                        return pic;
+                ArtistProvider::Netease if sources.netease => {
+                    for n in &names {
+                        if cancel.load(Ordering::Relaxed) {
+                            return ArtistPicture::Transient;
+                        }
+                        let r = self
+                            .netease_artist(n, cancel)
+                            .map(|urls| urls.map(|urls| Lookup { urls, mbid: None }));
+                        if let Some(found) = note(r, &mut errored) {
+                            if let Some(pic) = take(&found.urls, &mut errored) {
+                                return pic;
+                            }
+                            break;
+                        }
                     }
-                    break;
                 }
-            }
-        }
-        if let Some((key, own)) = sources.theaudiodb() {
-            for n in &names {
-                if cancel.load(Ordering::Relaxed) {
-                    return ArtistPicture::Transient;
-                }
-                if let Some(found) = note(self.audiodb_artist(n, &key, own, cancel), &mut errored) {
-                    mbid = mbid.or(found.mbid.clone());
-                    if let Some(pic) = take(&found.urls, &mut errored) {
-                        return pic;
+                ArtistProvider::TheAudioDb => {
+                    if let Some((key, own)) = sources.theaudiodb() {
+                        for n in &names {
+                            if cancel.load(Ordering::Relaxed) {
+                                return ArtistPicture::Transient;
+                            }
+                            if let Some(found) =
+                                note(self.audiodb_artist(n, &key, own, cancel), &mut errored)
+                            {
+                                mbid = mbid.or(found.mbid.clone());
+                                if let Some(pic) = take(&found.urls, &mut errored) {
+                                    return pic;
+                                }
+                                break;
+                            }
+                        }
                     }
-                    break;
                 }
-            }
-        }
-        if let Some((api_key, client_key)) = sources.fanart() {
-            for n in &names {
-                if cancel.load(Ordering::Relaxed) {
-                    return ArtistPicture::Transient;
-                }
-                if mbid.is_none() {
-                    mbid = note(
-                        self.musicbrainz_artist_id(n, cancel)
-                            .map(|id| id.map(|id| Lookup { urls: Vec::new(), mbid: Some(id) })),
-                        &mut errored,
-                    )
-                    .and_then(|l| l.mbid);
-                }
-                if cancel.load(Ordering::Relaxed) {
-                    return ArtistPicture::Transient;
-                }
-                let Some(id) = mbid.as_deref() else {
-                    continue;
-                };
-                if let Some(found) = note(
-                    self.fanart_artist(id, &api_key, client_key.as_deref(), cancel),
-                    &mut errored,
-                )
-                    && let Some(pic) = take(&found.urls, &mut errored)
-                {
-                    return pic;
-                }
-                break;
-            }
-        }
-        if let Some(token) = sources.discogs() {
-            for n in &names {
-                if cancel.load(Ordering::Relaxed) {
-                    return ArtistPicture::Transient;
-                }
-                if let Some(found) = note(self.discogs_artist(n, &token, cancel), &mut errored) {
-                    if let Some(pic) = take(&found.urls, &mut errored) {
-                        return pic;
+                ArtistProvider::Fanart => {
+                    if let Some((api_key, client_key)) = sources.fanart() {
+                        for n in &names {
+                            if cancel.load(Ordering::Relaxed) {
+                                return ArtistPicture::Transient;
+                            }
+                            if mbid.is_none() {
+                                mbid = note(
+                                    self.musicbrainz_artist_id(n, cancel).map(|id| {
+                                        id.map(|id| Lookup {
+                                            urls: Vec::new(),
+                                            mbid: Some(id),
+                                        })
+                                    }),
+                                    &mut errored,
+                                )
+                                .and_then(|l| l.mbid);
+                            }
+                            if cancel.load(Ordering::Relaxed) {
+                                return ArtistPicture::Transient;
+                            }
+                            let Some(id) = mbid.as_deref() else {
+                                continue;
+                            };
+                            if let Some(found) = note(
+                                self.fanart_artist(id, &api_key, client_key.as_deref(), cancel),
+                                &mut errored,
+                            ) && let Some(pic) = take(&found.urls, &mut errored)
+                            {
+                                return pic;
+                            }
+                            break;
+                        }
                     }
-                    break;
                 }
+                ArtistProvider::Discogs => {
+                    if let Some(token) = sources.discogs() {
+                        for n in &names {
+                            if cancel.load(Ordering::Relaxed) {
+                                return ArtistPicture::Transient;
+                            }
+                            if let Some(found) =
+                                note(self.discogs_artist(n, &token, cancel), &mut errored)
+                            {
+                                if let Some(pic) = take(&found.urls, &mut errored) {
+                                    return pic;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+                _ => {}
             }
         }
         if errored || cancel.load(Ordering::Relaxed) {
@@ -839,9 +947,23 @@ mod tests {
             vec!["战双帕弥什", "Kinoko蘑菇", "GhostFinal", "Vanguard Sound"]
         );
         assert_eq!(artist_lookup_names("AC/DC"), vec!["AC/DC"]);
+        assert_eq!(
+            artist_lookup_names("Wuthering Waves, Aurora Sky & Laura Shigihara"),
+            vec!["Wuthering Waves", "Aurora Sky", "Laura Shigihara"]
+        );
+        assert_eq!(
+            artist_lookup_names("エミリア(CV:高橋李依)"),
+            vec!["エミリア(CV:高橋李依)", "高橋李依"]
+        );
+        assert_eq!(
+            artist_lookup_names("レム（CV：水瀬いのり）"),
+            vec!["レム（CV：水瀬いのり）", "水瀬いのり"]
+        );
         assert_eq!(artist_lookup_names("Various Artists feat. Ado"), vec!["Ado"]);
         assert!(artist_lookup_names("Various Artists").is_empty());
         assert!(artist_lookup_names("Unknown Artist").is_empty());
+        assert_eq!(provider_order(&["ヨルシカ"]), &ORDER_CJK);
+        assert_eq!(provider_order(&["Daft Punk"]), &ORDER_LATIN);
     }
 }
 

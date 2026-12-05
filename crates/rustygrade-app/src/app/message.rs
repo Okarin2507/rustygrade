@@ -313,6 +313,8 @@ pub enum Message {
     ToggleArtistSource(ArtistSource, bool),
     /// Settings > Artist pictures: a key typed (saved by `ArtworkKeysCommit` once typing stops).
     ArtistKeyChanged(ArtistKey, String),
+    /// Settings > Artist pictures: drop cached artist images and misses so they are fetched fresh.
+    RefreshArtistPictures,
     ToggleWatchFolders(bool),
     ToggleStartupScan(bool),
     ToggleAutoReplayGain(bool),

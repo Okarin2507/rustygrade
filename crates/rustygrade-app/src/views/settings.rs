@@ -372,6 +372,22 @@ fn artist_pictures_section(app: &App) -> Element<'_, Message> {
     if s.artist_discogs && !s.artwork_discogs {
         rows = rows.push(discogs_token_row(app));
     }
+    rows = rows.push(
+        row![
+            orbit_tooltip(
+                button(text(theme::hud("REFRESH ARTIST PICTURES")).size(11).font(bold()))
+                    .padding([8, 12])
+                    .style(theme::ghost_button_style(false))
+                    .on_press(Message::RefreshArtistPictures),
+                "Clears cached artist pictures and misses, then fetches them again the next time you open Artists."
+                    .to_owned(),
+                theme::t().positive,
+                iced::widget::tooltip::Position::Top,
+            ),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center),
+    );
     orbit_section("ARTIST_PICTURES", theme::t().positive, rows.into())
 }
 

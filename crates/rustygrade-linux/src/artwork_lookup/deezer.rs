@@ -38,6 +38,11 @@ fn pick_deezer_artist_picture(results: &[Value], name: &str) -> Option<Vec<Strin
             .and_then(Value::as_str)
             .is_some_and(|n| normalize_for_match(n) == want)
     })?;
+    // Deezer stub profiles with zero albums (common on unmaintained CJK duplicates) usually carry
+    // a random single/album cover instead of an artist photo.
+    if item.get("nb_album").and_then(Value::as_u64) == Some(0) {
+        return None;
+    }
     let no_picture = item
         .get("md5_image")
         .and_then(Value::as_str)
@@ -429,6 +434,10 @@ mod tests {
             json!({ "name": "Nirvana", "md5_image": "ddd", "picture_big": pic("ddd", "500x500") }),
         ];
         assert_eq!(pick_deezer_artist_picture(&placeholder, "Nirvana"), None);
+        // Stub profiles with zero albums are skipped.
+        let stub = vec![json!({ "name": "Stub", "nb_album": 0, "md5_image": "f",
+                                "picture_big": pic("f", "500x500") })];
+        assert_eq!(pick_deezer_artist_picture(&stub, "Stub"), None);
         // Only allowed CDN hosts.
         let foreign = vec![json!({ "name": "X", "md5_image": "e",
                                    "picture_big": "https://example.com/x.jpg" })];
