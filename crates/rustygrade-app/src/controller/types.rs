@@ -116,6 +116,10 @@ pub enum ControllerCommand {
     ToggleLike(String),
     ToggleLikeTracks(Vec<String>),
     CreatePlaylist(String),
+    CreatePlaylistWithTracks {
+        name: String,
+        track_ids: Vec<String>,
+    },
     DeletePlaylist(i64),
     RenamePlaylist {
         id: i64,

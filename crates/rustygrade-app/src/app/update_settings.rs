@@ -419,7 +419,7 @@ impl App {
                 if let Some(batch) = &mut self.lyrics_batch {
                     batch.minimized = false;
                 } else {
-                    let mut state = crate::lyrics_fetch::LyricsBatchState::default();
+                    let mut state = crate::lyrics_fetch::LyricsBatchState::from_settings(&self.settings);
                     let dirs = self
                         .settings
                         .library_folders
@@ -699,9 +699,49 @@ impl App {
                 let clear = self.refresh_artist_pictures();
                 let toast = self.toasts.push(
                     NoticeKind::Info,
-                    "ARTIST_PICTURES_CLEARED // RE-FETCHING ON NEXT ARTISTS VIEW".to_owned(),
+                    "ARTIST_PICTURES_CLEARED // CUSTOM PICTURES PRESERVED".to_owned(),
                 );
                 super::batch_tasks(vec![clear, toast])
+            }
+            Message::ToggleLyricsLrclib(v) => {
+                self.settings.lyrics_lrclib = v;
+                if let Some(batch) = &mut self.lyrics_batch
+                    && !batch.running
+                {
+                    batch.use_lrclib = v;
+                }
+                self.push_settings();
+                Task::none()
+            }
+            Message::ToggleLyricsNetease(v) => {
+                self.settings.lyrics_netease = v;
+                if let Some(batch) = &mut self.lyrics_batch
+                    && !batch.running
+                {
+                    batch.use_netease = v;
+                }
+                self.push_settings();
+                Task::none()
+            }
+            Message::ToggleLyricsKugou(v) => {
+                self.settings.lyrics_kugou = v;
+                if let Some(batch) = &mut self.lyrics_batch
+                    && !batch.running
+                {
+                    batch.use_kugou = v;
+                }
+                self.push_settings();
+                Task::none()
+            }
+            Message::ToggleLyricsOvh(v) => {
+                self.settings.lyrics_ovh = v;
+                if let Some(batch) = &mut self.lyrics_batch
+                    && !batch.running
+                {
+                    batch.use_lyrics_ovh = v;
+                }
+                self.push_settings();
+                Task::none()
             }
             Message::DiscogsTokenChanged(v) => {
                 self.settings.discogs_token = v;

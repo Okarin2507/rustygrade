@@ -320,6 +320,21 @@ pub fn fill_style(color: Color) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
+/// Lonetrail's warm -> active -> positive accent bar as a smooth horizontal gradient.
+pub fn tricolor_stripe_style(_theme: &Theme) -> container::Style {
+    let t = t();
+    container::Style {
+        background: Some(Background::Gradient(
+            iced::gradient::Linear::new(iced::Radians(std::f32::consts::FRAC_PI_2))
+                .add_stop(0.0, t.warm)
+                .add_stop(0.5, t.active)
+                .add_stop(1.0, t.positive)
+                .into(),
+        )),
+        ..Default::default()
+    }
+}
+
 /// Dropdown field: a thin outline that takes the active color when open.
 pub fn pick_style(
     _theme: &Theme,

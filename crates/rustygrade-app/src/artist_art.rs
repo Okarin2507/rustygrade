@@ -30,7 +30,7 @@ use iced::Task;
 use iced::futures::SinkExt;
 use iced::widget::image::Handle;
 use rustygrade_core::artist_images::{
-    ArtistImageMisses, artist_image_path, clear_artist_images, save_artist_image,
+    ArtistImageMisses, clear_artist_images, resolve_artist_image_path, save_artist_image,
 };
 use rustygrade_linux::artwork_lookup::{
     ArtistPicture, ArtistSources, is_generic_artist, now_unix_u64, shared_resolver,
@@ -68,10 +68,10 @@ pub enum ArtistKey {
 
 #[derive(Debug, Clone)]
 pub enum ArtistArtEvent {
-    /// A disk check finished: pictures found, artists still without one, and `misses.json`
-    /// when it was read with this batch.
+    /// A disk check finished: pictures found `(key, path, is_custom)`, artists still without one,
+    /// and `misses.json` when it was read with this batch.
     Checked {
-        found: Vec<(String, PathBuf)>,
+        found: Vec<(String, PathBuf, bool)>,
         missing: Vec<Job>,
         misses: Option<ArtistImageMisses>,
         epoch: u64,
@@ -104,6 +104,9 @@ pub enum Fetched {
 pub struct ArtistArt {
     handles: HashMap<String, Handle>,
     paths: HashMap<String, PathBuf>,
+    /// Keys whose picture was explicitly chosen by the user (`c_*.jpg`). Never overwritten by
+    /// auto-fetching or cleared by normal artist-picture refreshes.
+    custom: HashSet<String>,
     /// Keys checked or queued this session.
     seen: HashSet<String>,
     /// Keys in `seen` whose lookup failed or was skipped (all services off), for
@@ -139,9 +142,26 @@ impl ArtistArt {
         self.paths.get(key)
     }
 
-    fn install(&mut self, key: String, path: PathBuf) {
+    pub fn is_custom(&self, key: &str) -> bool {
+        self.custom.contains(key)
+    }
+
+    fn install(&mut self, key: String, path: PathBuf, is_custom: bool) {
         self.handles.insert(key.clone(), Handle::from_path(&path));
-        self.paths.insert(key, path);
+        self.paths.insert(key.clone(), path);
+        if is_custom {
+            self.custom.insert(key);
+        } else {
+            self.custom.remove(&key);
+        }
+    }
+
+    fn install_custom_bytes(&mut self, key: String, path: PathBuf, bytes: Vec<u8>) {
+        self.handles.insert(key.clone(), Handle::from_bytes(bytes));
+        self.paths.insert(key.clone(), path);
+        self.custom.insert(key.clone());
+        self.seen.insert(key.clone());
+        self.retry.remove(&key);
     }
 
     /// Failed or skipped artists are looked up again the next time the grid is shown.
@@ -236,15 +256,17 @@ impl App {
         )
     }
 
-    /// Clears all cached artist pictures and misses (in memory and on disk) so artists are
-    /// re-fetched with the current settings and lookup rules.
+    /// Clears auto-fetched artist pictures and misses (in memory and on disk) so artists are
+    /// re-fetched with the current settings and lookup rules. User-customized pictures (`c_*.jpg`)
+    /// are preserved.
     pub(crate) fn refresh_artist_pictures(&mut self) -> Task<Message> {
         let next_epoch = self.artist_art.epoch.fetch_add(1, Ordering::Relaxed) + 1;
         self.artist_art.clear_epoch = next_epoch;
         self.artist_art.clearing = true;
-        self.artist_art.handles.clear();
-        self.artist_art.paths.clear();
-        self.artist_art.seen.clear();
+        let custom = &self.artist_art.custom;
+        self.artist_art.handles.retain(|k, _| custom.contains(k));
+        self.artist_art.paths.retain(|k, _| custom.contains(k));
+        self.artist_art.seen.retain(|k| custom.contains(k));
         self.artist_art.retry.clear();
         self.artist_art.misses = Some(ArtistImageMisses::default());
         self.artist_art.misses_dirty = false;
@@ -257,6 +279,63 @@ impl App {
             },
             |epoch| Message::ArtistArt(ArtistArtEvent::Cleared(epoch)),
         )
+    }
+
+    /// Installs a user-customized artist picture immediately in memory and updates the detail tint
+    /// if that artist's page is open.
+    pub(crate) fn apply_custom_artist_image(
+        &mut self,
+        key: String,
+        path: PathBuf,
+        bytes: Vec<u8>,
+    ) -> Task<Message> {
+        self.artist_art.install_custom_bytes(key.clone(), path.clone(), bytes);
+        if let Some(misses) = &mut self.artist_art.misses
+            && misses.misses.remove(&key).is_some()
+        {
+            self.artist_art.misses_dirty = true;
+        }
+        self.invalidate_tint_prefix(&format!("artist:{key}\u{1}"));
+        let tint = if self.artist_detail_open && self.selected_artist.as_deref() == Some(&key) {
+            self.request_tint(format!("artist:{key}"), Some(path))
+        } else {
+            Task::none()
+        };
+        Task::batch([tint, self.save_artist_misses()])
+    }
+
+    /// Resets a user-customized artist picture back to the auto-fetched image (or queues a fresh
+    /// automatic lookup when no auto-fetched image exists on disk).
+    pub(crate) fn apply_reset_artist_image(
+        &mut self,
+        key: String,
+        fallback: Option<PathBuf>,
+    ) -> Task<Message> {
+        self.artist_art.custom.remove(&key);
+        self.invalidate_tint_prefix(&format!("artist:{key}\u{1}"));
+        if let Some(path) = fallback {
+            self.artist_art.install(key.clone(), path.clone(), false);
+            if self.artist_detail_open && self.selected_artist.as_deref() == Some(&key) {
+                return self.request_tint(format!("artist:{key}"), Some(path));
+            }
+            return Task::none();
+        }
+        self.artist_art.handles.remove(&key);
+        self.artist_art.paths.remove(&key);
+        self.artist_art.seen.remove(&key);
+        self.artist_art.retry.remove(&key);
+        if let Some(misses) = &mut self.artist_art.misses
+            && misses.misses.remove(&key).is_some()
+        {
+            self.artist_art.misses_dirty = true;
+        }
+        if self.artist_detail_open && self.selected_artist.as_deref() == Some(&key) {
+            self.detail_tint = None;
+        }
+        Task::batch([
+            self.ensure_artist_art(Some(&key), false),
+            self.save_artist_misses(),
+        ])
     }
 
     /// Checks and queues the artists this session hasn't looked at: `first` (an artist key),
@@ -382,11 +461,14 @@ impl App {
                     self.artist_art.misses = Some(m);
                 }
                 let mut tint = Task::none();
-                for (key, path) in found {
+                for (key, path, is_custom) in found {
+                    if self.artist_art.custom.contains(&key) && !is_custom {
+                        continue;
+                    }
                     if self.artist_detail_open && self.selected_artist.as_deref() == Some(&key) {
                         tint = self.request_tint(format!("artist:{key}"), Some(path.clone()));
                     }
-                    self.artist_art.install(key, path);
+                    self.artist_art.install(key, path, is_custom);
                 }
                 if !self.artist_art.sources.any_ready() {
                     // Looked up again once a service is turned back on.
@@ -420,11 +502,15 @@ impl App {
                 }
                 match result {
                     Fetched::Saved(path) => {
+                        // Never overwrite an artist picture customized by the user.
+                        if self.artist_art.custom.contains(&key) {
+                            return Task::none();
+                        }
                         // The open artist page takes its tint from the new picture.
                         let tint = (self.artist_detail_open
                             && self.selected_artist.as_deref() == Some(key.as_str()))
                         .then(|| self.request_tint(format!("artist:{key}"), Some(path.clone())));
-                        self.artist_art.install(key, path);
+                        self.artist_art.install(key, path, false);
                         return tint.unwrap_or_else(Task::none);
                     }
                     Fetched::Missed => {
@@ -496,14 +582,13 @@ impl App {
     }
 }
 
-/// Splits `jobs` into artists with a picture on disk and those without one. Blocking.
+/// Splits `jobs` into artists with a picture on disk (custom or auto) and those without one. Blocking.
 fn check_on_disk(jobs: Vec<Job>, read_misses: bool, epoch: u64) -> ArtistArtEvent {
     let mut found = Vec::new();
     let mut missing = Vec::new();
     for (key, name) in jobs {
-        let path = artist_image_path(&key);
-        if path.is_file() {
-            found.push((key, path));
+        if let Some((path, is_custom)) = resolve_artist_image_path(&key) {
+            found.push((key, path, is_custom));
         } else {
             missing.push((key, name));
         }

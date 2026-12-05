@@ -248,14 +248,28 @@ fn pick_netease(body: &Value, name: &str) -> Option<Vec<String>> {
     (!urls.is_empty()).then_some(urls)
 }
 
-/// The first TheAudioDB artist named `name`: its thumb, and its MusicBrainz id.
+fn audiodb_matches_alternate(alt: &str, want: &str) -> bool {
+    same_name(alt, want)
+        || alt
+            .split([',', '，', '、', ';', '；'])
+            .any(|part| same_name(part, want))
+}
+
+/// The first TheAudioDB artist whose `strArtist` or `strArtistAlternate` matches `name`:
+/// its thumb, and its MusicBrainz id.
 fn pick_audiodb(body: &Value, name: &str) -> Option<Lookup> {
     let want = normalize_for_match(name);
-    let item = body
-        .get("artists")
-        .and_then(Value::as_array)?
+    let artists = body.get("artists").and_then(Value::as_array)?;
+    let item = artists
         .iter()
-        .find(|a| a.get("strArtist").and_then(Value::as_str).is_some_and(|n| same_name(n, &want)))?;
+        .find(|a| a.get("strArtist").and_then(Value::as_str).is_some_and(|n| same_name(n, &want)))
+        .or_else(|| {
+            artists.iter().find(|a| {
+                a.get("strArtistAlternate")
+                    .and_then(Value::as_str)
+                    .is_some_and(|alt| audiodb_matches_alternate(alt, &want))
+            })
+        })?;
     let urls = item
         .get("strArtistThumb")
         .and_then(Value::as_str)
@@ -320,14 +334,31 @@ fn pick_discogs(body: &Value, name: &str) -> Option<Vec<String>> {
     (!urls.is_empty()).then_some(urls)
 }
 
-/// The first MusicBrainz artist named `name` with a confident score.
+/// The first MusicBrainz artist whose canonical name or alias matches `name` with a confident score.
 fn pick_musicbrainz_artist(body: &Value, name: &str) -> Option<String> {
     let want = normalize_for_match(name);
-    body.get("artists")
-        .and_then(Value::as_array)?
-        .iter()
-        .filter(|a| a.get("score").and_then(Value::as_i64).unwrap_or(0) >= 90)
-        .find(|a| a.get("name").and_then(Value::as_str).is_some_and(|n| same_name(n, &want)))
+    let artists = body.get("artists").and_then(Value::as_array)?;
+    let confident = |a: &&Value| a.get("score").and_then(Value::as_i64).unwrap_or(0) >= 90;
+    let exact = artists.iter().filter(confident).find(|a| {
+        a.get("name")
+            .and_then(Value::as_str)
+            .is_some_and(|n| same_name(n, &want))
+    });
+    let by_alias = || {
+        artists.iter().filter(confident).find(|a| {
+            a.get("aliases")
+                .and_then(Value::as_array)
+                .is_some_and(|aliases| {
+                    aliases.iter().any(|al| {
+                        al.get("name")
+                            .and_then(Value::as_str)
+                            .is_some_and(|n| same_name(n, &want))
+                    })
+                })
+        })
+    };
+    exact
+        .or_else(by_alias)
         .and_then(|a| a.get("id").and_then(Value::as_str))
         .filter(|id| is_valid_mbid(id))
         .map(str::to_owned)
@@ -652,7 +683,8 @@ impl OnlineArtworkResolver {
         name: &str,
         cancel: &AtomicBool,
     ) -> Result<Option<String>, FetchCoverError> {
-        let query = format!("artist:\"{}\"", escape_lucene(name));
+        let escaped = escape_lucene(name);
+        let query = format!("artist:\"{escaped}\" OR alias:\"{escaped}\"");
         let mut attempt = 0;
         let body = loop {
             if !Self::wait_rate_limit(&self.mb_last_call, MUSICBRAINZ_GAP, cancel) {
@@ -799,6 +831,34 @@ mod tests {
         assert!(found.urls.is_empty());
         assert_eq!(found.mbid.as_deref(), Some(MBID));
         assert!(pick_audiodb(&json!({ "artists": null }), "Coldplay").is_none());
+        // Alternate names (e.g. localized CJK / English names, comma or ideographic-comma separated).
+        let alt = json!({ "artists": [
+            { "strArtist": "鸣潮先约电台", "strArtistAlternate": "Wuthering Waves",
+              "strArtistThumb": "https://r2.theaudiodb.com/wuwa.jpg", "strMusicBrainzID": MBID },
+            { "strArtist": "Jay Chou", "strArtistAlternate": "周杰倫, 周杰伦",
+              "strArtistThumb": "https://r2.theaudiodb.com/jay.jpg" },
+            { "strArtist": "G.E.M.", "strArtistAlternate": "鄧紫棋、邓紫棋 ",
+              "strArtistThumb": "https://r2.theaudiodb.com/gem.jpg" },
+        ]});
+        let wuwa = pick_audiodb(&alt, "Wuthering Waves").unwrap();
+        assert_eq!(wuwa.urls, ["https://r2.theaudiodb.com/wuwa.jpg"]);
+        assert_eq!(wuwa.mbid.as_deref(), Some(MBID));
+        assert_eq!(
+            pick_audiodb(&alt, "周杰伦").unwrap().urls,
+            ["https://r2.theaudiodb.com/jay.jpg"]
+        );
+        assert_eq!(
+            pick_audiodb(&alt, "鄧紫棋").unwrap().urls,
+            ["https://r2.theaudiodb.com/gem.jpg"]
+        );
+        // Slash-separated band names like AC/DC must not split into unrelated short tokens.
+        let slash = json!({ "artists": [
+            { "strArtist": "ACDC", "strArtistAlternate": "AC/DC",
+              "strArtistThumb": "https://r2.theaudiodb.com/acdc.jpg" },
+        ]});
+        assert!(pick_audiodb(&slash, "AC/DC").is_some());
+        assert!(pick_audiodb(&slash, "AC").is_none());
+        assert!(pick_audiodb(&slash, "DC").is_none());
         // Foreign hosts are never downloaded.
         let foreign = json!({ "artists": [{ "strArtist": "X", "strArtistThumb": "https://evil.example/x.jpg" }] });
         assert!(pick_audiodb(&foreign, "X").unwrap().urls.is_empty());
@@ -835,11 +895,19 @@ mod tests {
     }
 
     #[test]
-    fn musicbrainz_needs_a_confident_exact_name() {
+    fn musicbrainz_needs_a_confident_exact_name_or_alias() {
         let body = json!({ "artists": [
             { "id": MBID, "name": "Coldplay", "score": 100 },
         ]});
         assert_eq!(pick_musicbrainz_artist(&body, "coldplay").as_deref(), Some(MBID));
+        let alias = json!({ "artists": [
+            { "id": MBID, "name": "鸣潮先约电台", "score": 100,
+              "aliases": [{ "name": "鳴潮" }, { "name": "Wuthering Waves" }] },
+        ]});
+        assert_eq!(
+            pick_musicbrainz_artist(&alias, "Wuthering Waves").as_deref(),
+            Some(MBID)
+        );
         let weak = json!({ "artists": [{ "id": MBID, "name": "Coldplay", "score": 60 }] });
         assert!(pick_musicbrainz_artist(&weak, "Coldplay").is_none());
         let other = json!({ "artists": [{ "id": MBID, "name": "Coldplayer", "score": 95 }] });

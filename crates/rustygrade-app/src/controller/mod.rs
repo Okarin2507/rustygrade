@@ -626,6 +626,9 @@ impl Coordinator {
             ControllerCommand::ToggleLike(id) => self.toggle_like(id),
             ControllerCommand::ToggleLikeTracks(ids) => self.toggle_like_tracks(ids),
             ControllerCommand::CreatePlaylist(name) => self.create_playlist(&name),
+            ControllerCommand::CreatePlaylistWithTracks { name, track_ids } => {
+                self.create_playlist_with_tracks(&name, track_ids)
+            }
             ControllerCommand::DeletePlaylist(id) => self.delete_playlist(id).await,
             ControllerCommand::RenamePlaylist { id, name } => self.rename_playlist(id, &name),
             ControllerCommand::AddTracksToPlaylist {

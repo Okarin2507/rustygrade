@@ -447,7 +447,11 @@ pub struct App {
     pub playlist_view: PlaylistView,
     pub new_playlist_name: String,
     pub rename_playlist_buf: String,
+    pub renaming_playlist: Option<i64>,
+    pub rename_playlist_input_id: iced::widget::Id,
     pub smart_draft: Option<SmartDraft>,
+    pub remote_import: Option<types::RemoteImportModal>,
+    pub remote_import_seq: u64,
     pub tag_draft: Option<TagDraft>,
     pub tag_status: Option<Result<String, String>>,
     /// Request number of the latest cover lookup and the flag that cancels it.
@@ -657,7 +661,11 @@ impl App {
             playlist_view: PlaylistView::Liked,
             new_playlist_name: String::new(),
             rename_playlist_buf: String::new(),
+            renaming_playlist: None,
+            rename_playlist_input_id: iced::widget::Id::unique(),
             smart_draft: None,
+            remote_import: None,
+            remote_import_seq: 0,
             tag_draft: None,
             tag_status: None,
             cover_fetch_seq: 0,
@@ -1037,6 +1045,8 @@ impl App {
             | Message::NewPlaylistNameChanged(_)
             | Message::CreatePlaylist
             | Message::DeletePlaylist(_)
+            | Message::StartRenamePlaylist(_)
+            | Message::CancelRenamePlaylist
             | Message::RenamePlaylistInput(_)
             | Message::RenamePlaylistSubmit(_)
             | Message::ToggleLike(_)
@@ -1065,8 +1075,20 @@ impl App {
             | Message::ReorderEdge(_)
             | Message::PickPlaylistCover(_)
             | Message::PlaylistCoverPicked(..)
+            | Message::PickArtistCover(_)
+            | Message::ArtistCoverPicked(..)
+            | Message::ArtistCoverSaved(..)
+            | Message::ResetArtistCover(_)
+            | Message::ArtistCoverReset(..)
             | Message::ImportPlaylistPick
             | Message::ImportBackupFromSettingsPick
+            | Message::OpenRemotePlaylistImport
+            | Message::CloseRemotePlaylistImport
+            | Message::RemotePlaylistUrlChanged(_)
+            | Message::RemotePlaylistNameChanged(_)
+            | Message::FetchRemotePlaylist
+            | Message::RemotePlaylistFetched(..)
+            | Message::CommitRemotePlaylistImport
             | Message::PlaylistImportPicked(..)
             | Message::ZipReplaceInspected(..)
             | Message::SetBackupImportReplace(_)
@@ -1228,6 +1250,10 @@ impl App {
             | Message::ToggleArtistSource(..)
             | Message::ArtistKeyChanged(..)
             | Message::RefreshArtistPictures
+            | Message::ToggleLyricsLrclib(_)
+            | Message::ToggleLyricsNetease(_)
+            | Message::ToggleLyricsKugou(_)
+            | Message::ToggleLyricsOvh(_)
             | Message::ToggleWatchFolders(_)
             | Message::ToggleStartupScan(_)
             | Message::ToggleAutoReplayGain(_)

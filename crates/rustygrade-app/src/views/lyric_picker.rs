@@ -88,7 +88,7 @@ pub(super) fn lyric_picker_modal<'a>(app: &'a App, p: &'a LyricPicker) -> Elemen
             Some(SourceState::Searching) => theme::hud("SEARCHING...").into_owned(),
             Some(SourceState::Done(n)) => theme::hud(format!("{n} FOUND")).into_owned(),
             Some(SourceState::Failed(err)) => err.clone(),
-            None => theme::hud("IDLE").into_owned(),
+            None => theme::hud("OFF").into_owned(),
         };
         status_items.push(
             text(tag)

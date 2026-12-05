@@ -53,12 +53,27 @@ impl App {
                 }
                 Task::none()
             }
+            Message::StartRenamePlaylist(id) => {
+                if let Some(p) = self.collections.playlists.iter().find(|p| p.id == id) {
+                    self.rename_playlist_buf = p.name.clone();
+                }
+                self.renaming_playlist = Some(id);
+                operation::focus(self.rename_playlist_input_id.clone())
+            }
+            Message::CancelRenamePlaylist => {
+                self.renaming_playlist = None;
+                Task::none()
+            }
             Message::RenamePlaylistInput(s) => {
                 self.rename_playlist_buf = s;
                 Task::none()
             }
             Message::RenamePlaylistSubmit(id) => {
-                let name = self.rename_playlist_buf.clone();
+                let name = self.rename_playlist_buf.trim().to_owned();
+                if name.is_empty() {
+                    return Task::none();
+                }
+                self.renaming_playlist = None;
                 let _ = self
                     .cmd_tx
                     .send(ControllerCommand::RenamePlaylist { id, name });
@@ -314,6 +329,72 @@ impl App {
             }
             Message::PlaylistCoverPicked(_, Ok(None)) => Task::none(),
             Message::PlaylistCoverPicked(_, Err(err)) => self.toasts.push(NoticeKind::Error, err),
+            Message::PickArtistCover(key) => Task::perform(pick_cover_image(), move |res| {
+                Message::ArtistCoverPicked(key, res)
+            }),
+            Message::ArtistCoverPicked(key, Ok(Some(image_path))) => {
+                let save_key = key.clone();
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            if !rustygrade_core::covers::ImageLimits::is_sane_path(&image_path) {
+                                return Err(
+                                    "Image is unreadable, empty, or exceeds size limits.".to_owned(),
+                                );
+                            }
+                            let bytes = std::fs::read(&image_path)
+                                .map_err(|e| format!("Could not read image: {e}"))?;
+                            rustygrade_core::artist_images::save_custom_artist_image(
+                                &save_key, &bytes,
+                            )
+                            .map_err(|e| e.to_string())
+                        })
+                        .await
+                        .map_err(|e| format!("Artist image save failed: {e}"))?
+                    },
+                    move |res| Message::ArtistCoverSaved(key, res),
+                )
+            }
+            Message::ArtistCoverPicked(_, Ok(None)) => Task::none(),
+            Message::ArtistCoverPicked(_, Err(err)) => self.toasts.push(NoticeKind::Error, err),
+            Message::ArtistCoverSaved(key, Ok((path, bytes))) => {
+                let apply = self.apply_custom_artist_image(key, path, bytes);
+                let toast = self.toasts.push(
+                    NoticeKind::Success,
+                    "ARTIST_IMAGE_UPDATED // LOCKED AGAINST RESCANS".to_owned(),
+                );
+                super::batch_tasks(vec![apply, toast])
+            }
+            Message::ArtistCoverSaved(_, Err(err)) => self
+                .toasts
+                .push(NoticeKind::Error, format!("ARTIST_IMAGE_FAILED // {err}")),
+            Message::ResetArtistCover(key) => {
+                let rm_key = key.clone();
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            rustygrade_core::artist_images::remove_custom_artist_image(&rm_key)
+                                .map_err(|e| e.to_string())?;
+                            let fallback = rustygrade_core::artist_images::artist_image_path(&rm_key);
+                            Ok(fallback.is_file().then_some(fallback))
+                        })
+                        .await
+                        .map_err(|e| format!("Reset artist image failed: {e}"))?
+                    },
+                    move |res| Message::ArtistCoverReset(key, res),
+                )
+            }
+            Message::ArtistCoverReset(key, Ok(fallback)) => {
+                let apply = self.apply_reset_artist_image(key, fallback);
+                let toast = self.toasts.push(
+                    NoticeKind::Info,
+                    "ARTIST_IMAGE_RESET // RESTORED TO AUTOMATIC".to_owned(),
+                );
+                super::batch_tasks(vec![apply, toast])
+            }
+            Message::ArtistCoverReset(_, Err(err)) => self
+                .toasts
+                .push(NoticeKind::Error, format!("ARTIST_IMAGE_RESET_FAILED // {err}")),
             Message::ImportPlaylistPick => Task::perform(pick_playlist_import_file(), |res| {
                 Message::PlaylistImportPicked(false, res)
             }),
@@ -321,6 +402,140 @@ impl App {
                 Task::perform(pick_playlist_import_file(), |res| {
                     Message::PlaylistImportPicked(true, res)
                 })
+            }
+            Message::OpenRemotePlaylistImport => {
+                self.remote_import_seq = self.remote_import_seq.wrapping_add(1);
+                let modal = super::types::RemoteImportModal::new(self.remote_import_seq);
+                let focus_id = modal.input_id.clone();
+                self.remote_import = Some(modal);
+                operation::focus(focus_id)
+            }
+            Message::CloseRemotePlaylistImport => {
+                self.remote_import = None;
+                Task::none()
+            }
+            Message::RemotePlaylistUrlChanged(url) => {
+                if let Some(m) = &mut self.remote_import
+                    && !m.fetching
+                {
+                    m.url = url;
+                    m.error = None;
+                    m.source = None;
+                    m.matched.clear();
+                    m.unmatched.clear();
+                    if m.auto_name {
+                        m.name.clear();
+                    }
+                }
+                Task::none()
+            }
+            Message::RemotePlaylistNameChanged(name) => {
+                if let Some(m) = &mut self.remote_import
+                    && !m.fetching
+                {
+                    m.name = name;
+                    m.auto_name = false;
+                }
+                Task::none()
+            }
+            Message::FetchRemotePlaylist => {
+                let Some(m) = &mut self.remote_import else {
+                    return Task::none();
+                };
+                if m.fetching {
+                    return Task::none();
+                }
+                let url = m.url.trim().to_owned();
+                if let Err(err) = rustygrade_linux::parse_playlist_url(&url) {
+                    m.error = Some(err.to_string());
+                    return Task::none();
+                }
+                self.remote_import_seq = self.remote_import_seq.wrapping_add(1);
+                let seq = self.remote_import_seq;
+                m.seq = seq;
+                m.fetching = true;
+                m.error = None;
+                m.source = None;
+                m.matched.clear();
+                m.unmatched.clear();
+                let albums = std::sync::Arc::clone(&self.albums);
+                Task::perform(
+                    async move {
+                        tokio::task::spawn_blocking(move || {
+                            let remote = rustygrade_linux::fetch_remote_playlist(&url)
+                                .map_err(|e| e.to_string())?;
+                            let local: Vec<rustygrade_linux::LocalTrackRef> = albums
+                                .iter()
+                                .flat_map(|a| {
+                                    a.tracks.iter().map(|t| rustygrade_linux::LocalTrackRef {
+                                        id: t.id.clone(),
+                                        title: t.title.clone(),
+                                        artist: t.artist.clone(),
+                                        album: t.album.clone(),
+                                        duration_s: t.duration,
+                                    })
+                                })
+                                .collect();
+                            let report = rustygrade_linux::match_remote_tracks(&remote.tracks, &local);
+                            Ok((remote, report))
+                        })
+                        .await
+                        .map_err(|e| format!("Playlist fetch task failed: {e}"))?
+                    },
+                    move |res| Message::RemotePlaylistFetched(seq, res),
+                )
+            }
+            Message::RemotePlaylistFetched(seq, res) => {
+                let Some(m) = &mut self.remote_import else {
+                    return Task::none();
+                };
+                if m.seq != seq {
+                    return Task::none();
+                }
+                m.fetching = false;
+                match res {
+                    Ok((remote, report)) => {
+                        m.source = Some(remote.source);
+                        if m.auto_name || m.name.trim().is_empty() {
+                            m.name = remote.name;
+                            m.auto_name = true;
+                        }
+                        m.matched = report.matched;
+                        m.unmatched = report.unmatched;
+                        if m.matched.is_empty() {
+                            m.error = Some(
+                                "None of the tracks in this playlist matched your local library."
+                                    .to_owned(),
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        m.error = Some(err);
+                    }
+                }
+                Task::none()
+            }
+            Message::CommitRemotePlaylistImport => {
+                let can_commit = self
+                    .remote_import
+                    .as_ref()
+                    .is_some_and(|m| !m.fetching && !m.matched.is_empty());
+                if !can_commit {
+                    return Task::none();
+                }
+                let Some(m) = self.remote_import.take() else {
+                    return Task::none();
+                };
+                let track_ids: Vec<String> = m
+                    .matched
+                    .into_iter()
+                    .map(|t| t.local_track_id)
+                    .collect();
+                let _ = self.cmd_tx.send(ControllerCommand::CreatePlaylistWithTracks {
+                    name: m.name,
+                    track_ids,
+                });
+                Task::none()
             }
             Message::PlaylistImportPicked(from_settings, Ok(Some(path))) => {
                 let ext = path
@@ -574,6 +789,9 @@ impl App {
                 Task::none()
             }
             dialogs::ConfirmAction::DeletePlaylist(id) => {
+                if self.renaming_playlist == Some(id) {
+                    self.renaming_playlist = None;
+                }
                 self.leave_deleted_page(PlaylistView::Custom(id));
                 let _ = self.cmd_tx.send(ControllerCommand::DeletePlaylist(id));
                 self.toasts.push(

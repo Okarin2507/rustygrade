@@ -5,11 +5,13 @@
 use std::path::PathBuf;
 
 use iced::widget::{
-    column, container, mouse_area, opaque, row, space, stack, text, text_input,
+    column, container, mouse_area, opaque, row, scrollable, space, stack, text, text_input,
 };
-use iced::{Alignment, Background, Border, Color, Element, Length};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding};
 
 use crate::motion::button;
+use crate::pages::fit;
+use crate::smooth_scroll::smooth;
 use crate::theme;
 use crate::views::bold;
 use crate::{App, Message};
@@ -437,5 +439,232 @@ pub fn create_playlist_modal<'a>(app: &'a App) -> Element<'a, Message> {
         body,
         footer,
         Some(Message::ToggleCreatePlaylist(false)),
+    )
+}
+
+/// Modal for importing a public Spotify or YouTube Music playlist and matching against local tracks.
+pub fn remote_import_modal<'a>(m: &'a crate::app::types::RemoteImportModal) -> Element<'a, Message> {
+    let field_label = |label: &'static str| {
+        text(theme::hud(label))
+            .size(theme::t().pick(9.0, 11.0))
+            .font(bold())
+            .color(theme::t().text_mute)
+    };
+    let url_input = text_input(
+        "https://open.spotify.com/playlist/... or https://music.youtube.com/playlist?list=...",
+        &m.url,
+    )
+    .id(m.input_id.clone())
+    .size(12)
+    .padding([9, 12])
+    .width(Length::Fill)
+    .style(theme::input_style);
+    let url_input = if m.fetching {
+        url_input
+    } else {
+        url_input
+            .on_input(Message::RemotePlaylistUrlChanged)
+            .on_submit(Message::FetchRemotePlaylist)
+    };
+
+    let fetch_btn = button(
+        text(theme::hud(if m.fetching { "FETCHING..." } else { "FETCH" }))
+            .size(theme::t().pick(10.0, 12.0))
+            .font(bold()),
+    )
+    .padding([9, 16])
+    .style(theme::ghost_button_style(m.fetching))
+    .on_press_maybe(
+        (!m.fetching && !m.url.trim().is_empty()).then_some(Message::FetchRemotePlaylist),
+    );
+
+    let mut body = column![
+        field_label("PLAYLIST URL (PUBLIC SPOTIFY OR YOUTUBE MUSIC)"),
+        row![url_input, fetch_btn]
+            .spacing(8)
+            .align_y(Alignment::Center),
+    ]
+    .spacing(8);
+
+    if let Some(err) = &m.error {
+        body = body.push(text(err.as_str()).size(12).color(theme::t().warm));
+    }
+
+    let can_import = !m.fetching && !m.matched.is_empty();
+    let total = m.matched.len() + m.unmatched.len();
+    if let Some(source) = m.source {
+        let name_input = text_input(&theme::hud("PLAYLIST NAME..."), &m.name)
+            .size(13)
+            .padding([8, 12])
+            .width(Length::Fill)
+            .style(theme::input_style);
+        let name_input = if m.fetching {
+            name_input
+        } else if can_import {
+            name_input
+                .on_input(Message::RemotePlaylistNameChanged)
+                .on_submit(Message::CommitRemotePlaylistImport)
+        } else {
+            name_input.on_input(Message::RemotePlaylistNameChanged)
+        };
+        body = body.push(
+            column![
+                row![
+                    field_label("PLAYLIST NAME"),
+                    space::horizontal(),
+                    text(theme::hud(format!(
+                        "{} · MATCHED {} / {}",
+                        source.label(),
+                        m.matched.len(),
+                        total
+                    )))
+                    .size(theme::t().pick(10.0, 11.0))
+                    .font(bold())
+                    .color(if m.matched.is_empty() {
+                        theme::t().warm
+                    } else {
+                        theme::t().positive
+                    }),
+                ]
+                .align_y(Alignment::Center),
+                name_input,
+            ]
+            .spacing(6),
+        );
+        if source == rustygrade_linux::RemotePlaylistSource::Spotify && total >= 100 {
+            body = body.push(
+                text("Spotify public embeds include up to the first 100 tracks.")
+                    .size(11)
+                    .color(theme::t().text_mute),
+            );
+        }
+
+        const PREVIEW_MATCHED_CAP: usize = 120;
+        const PREVIEW_UNMATCHED_CAP: usize = 60;
+        let mut preview = column![].spacing(4);
+        for item in m.matched.iter().take(PREVIEW_MATCHED_CAP) {
+            preview = preview.push(
+                row![
+                    crate::icons::icon("checksquare", 13.0, theme::t().positive),
+                    text(fit(&item.local_title, 240.0, 12.0).into_owned())
+                        .size(12)
+                        .color(theme::t().text)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                    text("·").size(11).color(theme::t().text_mute),
+                    text(fit(&item.local_artist, 180.0, 11.0).into_owned())
+                        .size(11)
+                        .color(theme::t().text_dim)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+        }
+        if m.matched.len() > PREVIEW_MATCHED_CAP {
+            preview = preview.push(
+                text(format!(
+                    "+{} more matched tracks",
+                    m.matched.len() - PREVIEW_MATCHED_CAP
+                ))
+                .size(11)
+                .color(theme::t().positive),
+            );
+        }
+        for item in m.unmatched.iter().take(PREVIEW_UNMATCHED_CAP) {
+            preview = preview.push(
+                row![
+                    crate::icons::icon("x", 12.0, theme::t().text_mute),
+                    text(fit(&item.title, 240.0, 12.0).into_owned())
+                        .size(12)
+                        .color(theme::t().text_mute)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                    text("·").size(11).color(theme::t().text_mute),
+                    text(fit(&item.artist, 180.0, 11.0).into_owned())
+                        .size(11)
+                        .color(theme::t().text_mute)
+                        .wrapping(iced::widget::text::Wrapping::None),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            );
+        }
+        if m.unmatched.len() > PREVIEW_UNMATCHED_CAP {
+            preview = preview.push(
+                text(format!(
+                    "+{} more unmatched tracks",
+                    m.unmatched.len() - PREVIEW_UNMATCHED_CAP
+                ))
+                .size(11)
+                .color(theme::t().text_mute),
+            );
+        }
+        body = body.push(
+            container(smooth(
+                scrollable(container(preview).padding(Padding::from([6, 8])))
+                    .height(Length::Fixed(190.0))
+                    .style(theme::scroll_style),
+            ))
+            .width(Length::Fill)
+            .style(|_t| container::Style {
+                background: Some(Background::Color(theme::t().surface_deep)),
+                border: theme::surface_border(theme::t().line_soft, theme::t().radius.card),
+                ..Default::default()
+            }),
+        );
+    } else if !m.fetching && m.error.is_none() {
+        body = body.push(
+            text("Paste any public Spotify or YouTube Music playlist link. Tracks found in your local library will be added to a new playlist.")
+                .size(12)
+                .color(theme::t().text_dim),
+        );
+    }
+
+    let import_btn = button(
+        text(theme::hud("IMPORT PLAYLIST"))
+            .size(theme::t().pick(10.0, 12.0))
+            .font(bold()),
+    )
+    .padding([8, 22])
+    .style(move |_t, s| button::Style {
+        background: Some(Background::Color(if !can_import {
+            theme::t().line_soft
+        } else if matches!(s, button::Status::Hovered) {
+            theme::t().pick(theme::t().text_strong, theme::t().primary_hover)
+        } else {
+            theme::t().pick(theme::t().active, theme::t().primary)
+        })),
+        text_color: if can_import {
+            theme::t().pick(theme::t().on_strong, theme::t().on_primary)
+        } else {
+            theme::t().text_mute
+        },
+        border: Border {
+            radius: theme::t().radius.control.into(),
+            ..Border::default()
+        },
+        ..Default::default()
+    })
+    .on_press_maybe(can_import.then_some(Message::CommitRemotePlaylistImport));
+
+    let footer = row![
+        space::horizontal(),
+        cancel_button("CANCEL", Message::CloseRemotePlaylistImport),
+        import_btn,
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center)
+    .into();
+
+    modal_frame_sized(
+        ModalChrome {
+            title: "IMPORT_SPOTIFY_/_YOUTUBE_MUSIC",
+            dot_color: theme::t().positive,
+            corner_color: theme::t().positive,
+            width: 560.0,
+            header_right: None,
+        },
+        body.into(),
+        footer,
+        (!m.fetching).then_some(Message::CloseRemotePlaylistImport),
     )
 }

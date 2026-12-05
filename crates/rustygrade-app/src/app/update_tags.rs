@@ -551,9 +551,43 @@ impl App {
             return Task::none();
         }
 
-        *p = lyrics_fetch::LyricPicker::begin(seq, title, artist, album, duration_s);
+        let enabled_providers = rustygrade_linux::LyricProviders::from_settings(&self.settings);
+        let mut enabled_services = Vec::new();
+        if enabled_providers.lrclib {
+            enabled_services.push(lyrics_fetch::Service::Lrclib);
+        }
+        if enabled_providers.netease {
+            enabled_services.push(lyrics_fetch::Service::Netease);
+        }
+        if enabled_providers.kugou {
+            enabled_services.push(lyrics_fetch::Service::Kugou);
+        }
+        if enabled_providers.lyrics_ovh {
+            enabled_services.push(lyrics_fetch::Service::LyricsOvh);
+        }
+        if enabled_services.is_empty() {
+            *p = lyrics_fetch::LyricPicker {
+                seq,
+                title,
+                artist,
+                album,
+                duration_s,
+                error: Some("NO LYRICS PROVIDERS ENABLED IN SETTINGS".to_owned()),
+                ..lyrics_fetch::LyricPicker::default()
+            };
+            return Task::none();
+        }
+
+        *p = lyrics_fetch::LyricPicker::begin_with_services(
+            seq,
+            title,
+            artist,
+            album,
+            duration_s,
+            &enabled_services,
+        );
         let mut tasks = Vec::new();
-        for service in lyrics_fetch::Service::ALL {
+        for service in enabled_services {
             let q = query.clone();
             let c = Arc::clone(&cancel);
             tasks.push(Task::perform(

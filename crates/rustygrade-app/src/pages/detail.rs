@@ -1,5 +1,5 @@
 use iced::widget::{
-    column, container, hover, responsive, row, scrollable, space, stack, text,
+    column, container, hover, responsive, row, scrollable, space, stack, text, text_input, tooltip,
 };
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radians, Vector};
 use std::time::Duration;
@@ -10,7 +10,7 @@ use super::rows::{disc_header, track_row};
 use crate::motion::button;
 use crate::covers_ui::{render_artist_cover, render_cover};
 use crate::smooth_scroll::smooth_tracked;
-use crate::views::bold;
+use crate::views::{bold, orbit_tooltip};
 use crate::app::DetailRows;
 use crate::{App, DetailItem, Message, PlaylistView, icons, motion, theme};
 
@@ -41,8 +41,9 @@ pub struct DetailSpec<'a> {
     pub body: Option<Element<'a, Message>>,
     pub meta_text: Option<String>,
     pub is_liked_cover: bool,
-    pub is_artist_cover: bool,
+    pub change_cover_artist: Option<String>,
     pub change_cover_playlist: Option<i64>,
+    pub rename_playlist_id: Option<i64>,
     /// Album artist/year for the row menus, hoisted here so `track_row` does no per-row lookup.
     pub album_artist: Option<String>,
     pub album_year: i32,
@@ -130,8 +131,40 @@ pub fn detail_page<'a>(
             ),
             None => hover(base_cov, overlay_btn),
         }
-    } else if spec.is_artist_cover {
-        render_artist_cover(spec.cover, 222.0, cover_radius)
+    } else if let Some(artist_key) = spec.change_cover_artist {
+        let base_cov = render_artist_cover(spec.cover, 222.0, cover_radius);
+        let overlay_btn = button(
+            container(
+                column![
+                    icons::icon("image", 32.0, theme::t().on_media),
+                    text(theme::hud("CHANGE_IMG")).size(12).font(bold()).color(theme::t().on_media),
+                ]
+                .spacing(8)
+                .align_x(Alignment::Center),
+            )
+            .width(222)
+            .height(222)
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center),
+        )
+        .padding(0)
+        .style(move |_t, _s| button::Style {
+            background: Some(Background::Color(theme::with_alpha(theme::t().scrim, 0.6))),
+            text_color: theme::t().on_media,
+            border: Border {
+                radius: cover_radius.into(),
+                ..Border::default()
+            },
+            ..Default::default()
+        })
+        .on_press(Message::PickArtistCover(artist_key));
+        match spec.cover {
+            Some(c) => motion::hover_scope(
+                Duration::from_millis(200),
+                iced::widget::stack![base_cov, overlay_btn, motion::under_image(c.clone(), 222.0)],
+            ),
+            None => hover(base_cov, overlay_btn),
+        }
     } else {
         render_cover(spec.cover, 222.0, cover_radius, accent, &name_for_cover)
     };
@@ -218,19 +251,54 @@ pub fn detail_page<'a>(
     };
 
     let title = theme::caps(&spec.title);
-    let title_el = responsive(move |size| {
-        let n = title.chars().count() as f32;
-        let fits = |sz: f32, lines: f32| n * sz * 0.66 <= size.width * lines;
-        let (big, mid, small) = theme::t().pick((60.0, 46.0, 36.0), (45.0, 36.0, 28.0));
-        let (sz, lines) = if fits(big, 2.0) {
-            (big, 2.0)
-        } else if fits(mid, 3.0) {
-            (mid, 3.0)
-        } else {
-            (small, 3.0)
-        };
+    let rename_pid = spec.rename_playlist_id;
+    let title_el: Element<'a, Message> = if let Some(pid) = rename_pid
+        && app.renaming_playlist == Some(pid)
+    {
         container(
-            container(
+            row![
+                container(
+                    text_input(&theme::hud("PLAYLIST NAME..."), &app.rename_playlist_buf)
+                        .id(app.rename_playlist_input_id.clone())
+                        .style(theme::input_style)
+                        .on_input(Message::RenamePlaylistInput)
+                        .on_submit(Message::RenamePlaylistSubmit(pid))
+                        .size(22)
+                        .padding([10, 14])
+                        .width(Length::Fill),
+                )
+                .width(Length::Fill)
+                .max_width(340.0),
+                button(text(theme::hud("SAVE")).size(theme::t().pick(12.0, 14.0)).font(bold()))
+                    .padding([10, 18])
+                    .style(theme::accent_button_style())
+                    .on_press(Message::RenamePlaylistSubmit(pid)),
+                button(icons::icon("x", 18.0, theme::t().text_dim))
+                    .padding(10)
+                    .style(theme::bare_button_style())
+                    .on_press(Message::CancelRenamePlaylist),
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center),
+        )
+        .height(Length::Fixed(180.0))
+        .align_y(Alignment::End)
+        .into()
+    } else {
+        responsive(move |size| {
+            let pencil_reserve = if rename_pid.is_some() { 46.0 } else { 0.0 };
+            let avail_w = (size.width - pencil_reserve).max(120.0);
+            let n = title.chars().count() as f32;
+            let fits = |sz: f32, lines: f32| n * sz * 0.66 <= avail_w * lines;
+            let (big, mid, small) = theme::t().pick((60.0, 46.0, 36.0), (45.0, 36.0, 28.0));
+            let (sz, lines) = if fits(big, 2.0) {
+                (big, 2.0)
+            } else if fits(mid, 3.0) {
+                (mid, 3.0)
+            } else {
+                (small, 3.0)
+            };
+            let heading = container(
                 text(title.clone())
                     .size(sz)
                     .font(bold())
@@ -238,13 +306,32 @@ pub fn detail_page<'a>(
                     .line_height(iced::widget::text::LineHeight::Absolute((sz * 1.28).into())),
             )
             .max_height(sz * 1.28 * lines + 8.0)
-            .clip(true),
-        )
-        .height(Length::Fill)
-        .align_y(Alignment::End)
+            .clip(true);
+            let content: Element<'_, Message> = if let Some(pid) = rename_pid {
+                let edit_btn = orbit_tooltip(
+                    button(icons::icon("pencil", 18.0, theme::t().text_dim))
+                        .padding(8)
+                        .style(theme::bare_button_style())
+                        .on_press(Message::StartRenamePlaylist(pid)),
+                    "RENAME PLAYLIST".to_owned(),
+                    theme::t().warm,
+                    tooltip::Position::Top,
+                );
+                row![heading, edit_btn]
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .into()
+            } else {
+                heading.into()
+            };
+            container(content)
+                .height(Length::Fill)
+                .align_y(Alignment::End)
+                .into()
+        })
+        .height(Length::Fixed(180.0))
         .into()
-    })
-    .height(Length::Fixed(180.0));
+    };
 
     let dot = || {
         container(space::horizontal())
@@ -345,20 +432,10 @@ pub fn detail_page<'a>(
         );
     }
 
-    let rule = row![
-        container(space::horizontal())
-            .width(64)
-            .height(3)
-            .style(theme::fill_style(theme::t().warm)),
-        container(space::horizontal())
-            .width(64)
-            .height(3)
-            .style(theme::fill_style(theme::t().active)),
-        container(space::horizontal())
-            .width(64)
-            .height(3)
-            .style(theme::fill_style(theme::t().positive)),
-    ];
+    let rule = container(space::horizontal())
+        .width(192)
+        .height(3)
+        .style(theme::tricolor_stripe_style);
     let chip_row = row![
         container(
             text(theme::hud(spec.chip).into_owned())

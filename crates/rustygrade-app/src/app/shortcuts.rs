@@ -22,6 +22,7 @@ impl App {
                 if text_input_focused
                     || self.tag_draft.is_some()
                     || self.smart_draft.is_some()
+                    || self.remote_import.is_some()
                     || self.lyrics_batch.as_ref().is_some_and(|b| !b.minimized)
                     || self.shutting_down
                 {
@@ -70,6 +71,12 @@ impl App {
                 self.show_shortcuts_modal = false;
             } else if self.create_playlist_open {
                 self.create_playlist_open = false;
+            } else if let Some(m) = &self.remote_import {
+                if !m.fetching {
+                    self.remote_import = None;
+                }
+            } else if self.renaming_playlist.is_some() {
+                self.renaming_playlist = None;
             } else if self.cover_picker.is_some() {
                 self.close_cover_picker();
             } else if self.lyric_picker.is_some() {

@@ -1,4 +1,4 @@
-use iced::widget::{column, container, row, scrollable, space, text, text_input};
+use iced::widget::{column, container, row, scrollable, space, text, tooltip};
 use iced::{Alignment, Background, Color, Element, Length, Padding};
 use rustygrade_core::{CoverPaths, UNKNOWN_ARTIST, split_artists};
 
@@ -13,7 +13,7 @@ use crate::motion::button;
 use crate::app::DetailRows;
 use crate::library_view::artist_key;
 use crate::smooth_scroll::smooth;
-use crate::views::bold;
+use crate::views::{bold, orbit_section, orbit_tooltip};
 use crate::{AlbumKey, App, Message, PlaylistView, context_menu, icons, motion, theme};
 
 pub fn album_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Message>> {
@@ -77,8 +77,9 @@ pub fn album_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Messa
         body: None,
         meta_text: None,
         is_liked_cover: false,
-        is_artist_cover: false,
+        change_cover_artist: None,
         change_cover_playlist: None,
+        rename_playlist_id: None,
         album_artist: Some(album.artist.clone()),
         album_year: album.year,
     };
@@ -169,6 +170,28 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         .collect();
     body = body.push(card_grid(cards, columns));
 
+    let artist_extra: Option<Element<'a, Message>> = app.artist_art.is_custom(key).then(|| {
+        let reset_key = key.to_owned();
+        orbit_tooltip(
+            button(
+                row![
+                    icons::icon("x", 14.0, theme::t().text_dim),
+                    text(theme::hud("RESET IMAGE"))
+                        .size(theme::t().pick(11.0, 13.0))
+                        .font(bold()),
+                ]
+                .spacing(6)
+                .align_y(Alignment::Center),
+            )
+            .padding([8, 14])
+            .style(theme::ghost_button_style(false))
+            .on_press(Message::ResetArtistCover(reset_key)),
+            "Removes your custom picture and restores automatic artist image lookup.".to_owned(),
+            theme::t().warm,
+            tooltip::Position::Top,
+        )
+    });
+
     let spec = DetailSpec {
         ctx,
         chip: "ARTIST",
@@ -179,7 +202,7 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         cover,
         tint: app.detail_tint.unwrap_or(theme::t().surface),
         show_cover_col: true,
-        extra: None,
+        extra: artist_extra,
         artist_links: Vec::new(),
         body: Some(body.into()),
         meta_text: Some(if n == 1 {
@@ -188,8 +211,9 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
             theme::hud(format!("{n} ALBUMS")).into_owned()
         }),
         is_liked_cover: false,
-        is_artist_cover: true,
+        change_cover_artist: Some(key.to_owned()),
         change_cover_playlist: None,
+        rename_playlist_id: None,
         album_artist: None,
         album_year: 0,
     };
@@ -241,43 +265,18 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             let all_liked = cache.all_liked;
             let can_like = !cache.indices.is_empty();
             let like_ctx = ctx.clone();
-            let extra: Element<'a, Message> = row![
-                button(icons::icon(
-                    if all_liked { "heartfilled" } else { "heart" },
-                    26.0,
-                    if all_liked {
-                        theme::t().warm
-                    } else {
-                        theme::t().text_dim
-                    }
-                ))
-                .padding(8)
-                .style(theme::bare_button_style())
-                .on_press_maybe(can_like.then_some(Message::ToggleLikeDetail(like_ctx))),
-                context_menu::left_trigger(
-                    button(icons::icon("more", 26.0, theme::t().text_dim))
-                        .padding(6)
-                        .style(theme::bare_button_style())
-                        .on_press(Message::Noop),
-                    move |pos| {
-                        Message::OpenDetailMenu(DetailCtx::Playlist(PlaylistView::Custom(id)), pos)
-                    },
-                ),
-                space::horizontal().width(8),
-                text_input(&theme::hud("RENAME..."), &app.rename_playlist_buf)
-                    .style(theme::input_style)
-                    .on_input(Message::RenamePlaylistInput)
-                    .on_submit(Message::RenamePlaylistSubmit(id))
-                    .size(14)
-                    .padding([9, 12])
-                    .width(200),
-                button(text(theme::hud("RENAME")).size(theme::t().pick(13.0, 14.0)))
-                    .padding([10, 16])
-                    .style(theme::ghost_button_style(false))
-                    .on_press(Message::RenamePlaylistSubmit(id)),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center)
+            let extra: Element<'a, Message> = button(icons::icon(
+                if all_liked { "heartfilled" } else { "heart" },
+                26.0,
+                if all_liked {
+                    theme::t().warm
+                } else {
+                    theme::t().text_dim
+                },
+            ))
+            .padding(8)
+            .style(theme::bare_button_style())
+            .on_press_maybe(can_like.then_some(Message::ToggleLikeDetail(like_ctx)))
             .into();
             (
                 "PLAYLIST_DATA",
@@ -360,8 +359,12 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         body: None,
         meta_text: None,
         is_liked_cover,
-        is_artist_cover: false,
+        change_cover_artist: None,
         change_cover_playlist,
+        rename_playlist_id: match view {
+            PlaylistView::Custom(id) => Some(id),
+            _ => None,
+        },
         album_artist: None,
         album_year: 0,
     };
@@ -471,6 +474,106 @@ pub fn playlists_overview<'a>(app: &'a App, accent: Color) -> Element<'a, Messag
             .collect();
         sections.push(card_grid(cards, columns));
     }
+
+    let mode_chip = |label: &'static str, on: bool, msg: Message| {
+        button(
+            container(text(theme::hud(label)).size(11).font(bold()))
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+        )
+        .width(Length::Fixed(104.0))
+        .padding([7, 12])
+        .style(theme::chip_style(on))
+        .on_press(msg)
+    };
+    let merge_chip = orbit_tooltip(
+        mode_chip(
+            "MERGE",
+            !app.backup_import_replace,
+            Message::SetBackupImportReplace(false),
+        ),
+        "Merges imported playlists, favorites & smart rules into existing collections without overwriting local IDs."
+            .to_owned(),
+        theme::t().positive,
+        tooltip::Position::Top,
+    );
+    let replace_chip = orbit_tooltip(
+        mode_chip(
+            "REPLACE",
+            app.backup_import_replace,
+            Message::SetBackupImportReplace(true),
+        ),
+        "Replaces all local playlists, favorites & smart rules with the backup (confirms first)."
+            .to_owned(),
+        theme::t().warm,
+        tooltip::Position::Top,
+    );
+    let zip_mode_label = orbit_tooltip(
+        container(
+            text(theme::hud("ZIP IMPORT MODE"))
+                .size(theme::t().pick(13.0, 14.0))
+                .color(theme::t().pick(theme::t().text_dim, theme::t().text)),
+        )
+        .width(Length::Fixed(240.0)),
+        "Controls whether importing a .zip backup merges with local playlists and favorites or replaces them after confirmation."
+            .to_owned(),
+        theme::t().positive,
+        tooltip::Position::Top,
+    );
+    let backup_section = orbit_section(
+        "PLAYLISTS_&_BACKUP",
+        theme::t().positive,
+        column![
+            row![
+                zip_mode_label,
+                row![merge_chip, replace_chip]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center),
+            row![
+                orbit_tooltip(
+                    button(
+                        container(text(theme::hud("EXPORT COLLECTIONS (.ZIP)")).size(11).font(bold()))
+                            .width(Length::Fill)
+                            .align_x(Alignment::Center),
+                    )
+                    .width(Length::Fixed(240.0))
+                    .padding([7, 12])
+                    .style(theme::accent_button_style())
+                    .on_press(Message::ExportCollectionsZipPick),
+                    "Exports all playlists, favorites, smart playlists, and playlist covers into a portable .zip backup."
+                        .to_owned(),
+                    theme::t().positive,
+                    tooltip::Position::Top,
+                ),
+                orbit_tooltip(
+                    button(
+                        container(text(theme::hud("IMPORT PLAYLIST / BACKUP")).size(11).font(bold()))
+                            .width(Length::Fill)
+                            .align_x(Alignment::Center),
+                    )
+                    .width(Length::Fixed(216.0))
+                    .padding([7, 12])
+                    .style(theme::ghost_button_style(false))
+                    .on_press(Message::ImportBackupFromSettingsPick),
+                    "Imports a .zip collections backup (using the selected ZIP Import Mode) or an .m3u / .m3u8 playlist."
+                        .to_owned(),
+                    theme::t().positive,
+                    tooltip::Position::Top,
+                ),
+            ]
+            .spacing(12)
+            .align_y(Alignment::Center)
+            .wrap()
+            .vertical_spacing(8),
+        ]
+        .spacing(12)
+        .into(),
+    );
+    sections.push(space::vertical().height(8).into());
+    sections.push(backup_section);
 
     motion::enter(
         "playlists-overview",

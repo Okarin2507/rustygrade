@@ -198,26 +198,14 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
         Tab::Playlists => app.playlist_detail_open,
         _ => false,
     };
-    let stripe = iced::widget::row![
-        container(space::horizontal())
-            .width(Length::FillPortion(1))
-            .height(2)
-            .style(theme::fill_style(theme::t().warm)),
-        container(space::horizontal())
-            .width(Length::FillPortion(1))
-            .height(2)
-            .style(theme::fill_style(theme::t().active)),
-        container(space::horizontal())
-            .width(Length::FillPortion(1))
-            .height(2)
-            .style(theme::fill_style(theme::t().positive)),
-    ]
-    .width(Length::Fill);
-
     let stripe: Element<'_, Message> = if theme::t().is_material() {
         space::vertical().height(2).into()
     } else {
-        stripe.into()
+        container(space::horizontal())
+            .width(Length::Fill)
+            .height(2)
+            .style(theme::tricolor_stripe_style)
+            .into()
     };
     let content = column![
         stripe,
@@ -350,6 +338,9 @@ pub fn render_app(app: &App) -> Element<'_, Message> {
     }
     if app.create_playlist_open {
         layers.push(dialogs::create_playlist_modal(app));
+    }
+    if let Some(remote) = &app.remote_import {
+        layers.push(dialogs::remote_import_modal(remote));
     }
     if let Some(draft) = &app.smart_draft {
         layers.push(smart_modal::smart_editor_modal(app.window_size, draft));

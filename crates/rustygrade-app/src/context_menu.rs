@@ -574,6 +574,22 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
                     .unwrap_or_default();
                 push_queue_actions(&mut entries, &tracks, dim, "ADD_ALL_TO_QUEUE");
                 push_like_all_action(&mut entries, app, &tracks, dim);
+                entries.push(action(
+                    "image",
+                    dim,
+                    "CHANGE_ARTIST_IMAGE",
+                    false,
+                    Message::PickArtistCover(key.clone()),
+                ));
+                if app.artist_art.is_custom(key) {
+                    entries.push(action(
+                        "x",
+                        theme::t().warm,
+                        "RESET_ARTIST_IMAGE",
+                        true,
+                        Message::ResetArtistCover(key.clone()),
+                    ));
+                }
                 push_playlist_entries(&mut entries, app, &tracks, true);
                 ("ARTIST_OPERATIONS", theme::t().positive)
             }

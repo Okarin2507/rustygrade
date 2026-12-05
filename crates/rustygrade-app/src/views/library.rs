@@ -169,7 +169,9 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             let smart_btn = button(
                 row![
                     icons::icon("plus", 16.0, theme::t().positive),
-                    text(theme::hud("NEW SMART")).size(BTN_TEXT).font(bold()),
+                    text(theme::hud("NEW SMART PLAYLIST"))
+                        .size(BTN_TEXT)
+                        .font(bold()),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
@@ -181,7 +183,9 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             let import_btn = button(
                 row![
                     icons::icon("download", 16.0, theme::t().text_dim),
-                    text(theme::hud("IMPORT")).size(BTN_TEXT).font(bold()),
+                    text(theme::hud("IMPORT PLAYLIST"))
+                        .size(BTN_TEXT)
+                        .font(bold()),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
@@ -190,11 +194,31 @@ pub(super) fn view_header(app: &App) -> Element<'_, Message> {
             .style(outline_button_style(false))
             .on_press(Message::ImportPlaylistPick);
 
+            let remote_import_btn = orbit_tooltip(
+                button(
+                    row![
+                        icons::icon("music", 16.0, theme::t().active),
+                        text(theme::hud("SPOTIFY / YT MUSIC"))
+                            .size(BTN_TEXT)
+                            .font(bold()),
+                    ]
+                    .spacing(8)
+                    .align_y(Alignment::Center),
+                )
+                .padding(BTN_PAD)
+                .style(outline_button_style(false))
+                .on_press(Message::OpenRemotePlaylistImport),
+                "Import a public Spotify or YouTube Music playlist and match tracks against your local library."
+                    .to_owned(),
+                theme::t().positive,
+                tooltip::Position::Bottom,
+            );
+
             row![
-                title_block("PLAYLISTS"),
                 new_btn,
                 smart_btn,
                 import_btn,
+                remote_import_btn,
                 space::horizontal(),
                 text(theme::hud(format!("{custom_n} CUSTOM · {smart_n} SMART")))
                     .size(12)

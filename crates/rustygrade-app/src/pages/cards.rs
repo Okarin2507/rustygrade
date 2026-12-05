@@ -421,14 +421,19 @@ pub fn artists_grid<'a>(app: &'a App) -> Element<'a, Message> {
             let idx = *app.library_artists.get(pos)?;
             let ar = app.artists.get(idx)?;
             let cover = artist_cover(app, ar);
-            Some(artist_card(
+            let key = artist_key(&ar.name);
+            let k_menu = key.clone();
+            let card = artist_card(
                 ar.name.clone(),
                 artist_caption(ar),
                 cover,
                 card_w,
                 card_h,
-                Message::OpenArtist(artist_key(&ar.name)),
-            ))
+                Message::OpenArtist(key),
+            );
+            Some(crate::context_menu::trigger(card, move |pos| {
+                Message::OpenDetailMenu(super::DetailCtx::Artist(k_menu.clone()), pos)
+            }))
         },
     )
 }

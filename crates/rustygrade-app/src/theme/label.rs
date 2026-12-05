@@ -10,7 +10,7 @@ const FIXED: &[&str] = &[
     "AAC", "AIFF", "ALAC", "ALSA", "APE", "API", "APIs", "BPM", "CD", "CPU", "DAC", "dB", "DSD", "EQ", "F5", "FLAC", "FPS", "GPU",
     "Hz", "ID", "iGPU", "dGPU", "iTunes", "JSON", "kbps", "kHz", "KuGou", "LRC", "LRCLIB", "LUFS", "M3U",
     "M3U8", "MP3", "MPRIS", "MusicBrainz", "NetEase", "OGG", "OST", "PCM", "PEQ", "PipeWire", "Q",
-    "ReplayGain", "RPC", "rsgain", "StatusNotifier", "URL", "VSync", "WAV", "Wayland", "WMA", "X11", "ZIP", "Deezer",
+    "ReplayGain", "RPC", "rsgain", "Spotify", "StatusNotifier", "URL", "VSync", "WAV", "Wayland", "WMA", "X11", "YouTube", "YT", "ZIP", "Deezer",
     "Discogs", "Discord", "Rustygrade", "Lonetrail", "Material", "TheAudioDB", "fanart", "tv",
 ];
 

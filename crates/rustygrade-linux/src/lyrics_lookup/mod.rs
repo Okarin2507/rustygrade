@@ -54,6 +54,15 @@ impl Default for LyricProviders {
 }
 
 impl LyricProviders {
+    pub fn from_settings(s: &rustygrade_core::AppSettings) -> Self {
+        Self {
+            lrclib: s.lyrics_lrclib,
+            netease: s.lyrics_netease,
+            kugou: s.lyrics_kugou,
+            lyrics_ovh: s.lyrics_ovh,
+        }
+    }
+
     pub fn any_enabled(&self) -> bool {
         self.lrclib || self.netease || self.kugou || self.lyrics_ovh
     }

@@ -319,6 +319,52 @@ impl Coordinator {
         self.persist_collections();
     }
 
+    pub(super) fn create_playlist_with_tracks(&mut self, name: &str, track_ids: Vec<String>) {
+        let trimmed = name.trim();
+        let final_name = if trimmed.is_empty() {
+            "Imported Playlist"
+        } else {
+            trimmed
+        };
+        let valid_ids: HashSet<&str> = self
+            .albums
+            .iter()
+            .flat_map(|a| a.tracks.iter().map(|t| t.id.as_str()))
+            .collect();
+        let mut seen = HashSet::new();
+        let kept: Vec<String> = track_ids
+            .into_iter()
+            .filter(|id| valid_ids.contains(id.as_str()) && seen.insert(id.clone()))
+            .collect();
+        if kept.is_empty() {
+            self.notice(
+                NoticeKind::Error,
+                "IMPORT_EMPTY // NO MATCHING LIBRARY TRACKS".to_owned(),
+            );
+            return;
+        }
+        let next_id = self
+            .collections
+            .playlists
+            .iter()
+            .map(|p| p.id)
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let count = kept.len();
+        self.collections.playlists.push(PlaylistData {
+            id: next_id,
+            name: final_name.to_owned(),
+            track_ids: kept,
+            ..Default::default()
+        });
+        self.persist_collections();
+        self.notice(
+            NoticeKind::Success,
+            format!("PLAYLIST_IMPORTED // {final_name} ({count} TRACKS)"),
+        );
+    }
+
     pub(super) async fn delete_playlist(&mut self, id: i64) {
         let old_cover = self
             .collections

@@ -141,7 +141,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     .align_y(Alignment::Center)
     .padding([10, 14]);
 
-    let mut list = column![].spacing(0);
+    let mut list = column![].spacing(theme::t().pick(0.0, 2.0));
     if app.collections.playlists.is_empty() {
         list = list.push(
             container(
@@ -185,7 +185,7 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                 .align_y(Alignment::Center),
             )
             .width(Length::Fill)
-            .padding([9, 14])
+            .padding([9.0, theme::t().pick(14.0, 10.0)])
             .style(theme::nav_item_style(has_track, accent))
             .on_press_maybe(track.map(|t| Message::TogglePlaylistTracks {
                 playlist_id: p.id,
@@ -254,7 +254,16 @@ fn playlist_add_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                 .style(theme::fill_style(theme::t().line)),
         )
         .push(smooth(
-            scrollable(container(list).padding(Padding::ZERO.right(8.0)))
+            scrollable(container(list).padding(if theme::t().is_material() {
+                Padding {
+                    top: 6.0,
+                    right: 8.0,
+                    bottom: 6.0,
+                    left: 8.0,
+                }
+            } else {
+                Padding::ZERO.right(8.0)
+            }))
                 .height(Length::Shrink)
                 .style(theme::scroll_style),
         ))
@@ -285,42 +294,46 @@ fn queue_row<'a>(
     let cover = app
         .covers
         .get_first(&[t.cover_thumb_path.as_deref(), t.cover_full_path.as_deref()]);
-    let number: Element<'a, Message> = if current {
-        space::horizontal().width(0).into()
-    } else {
-        container(
-            text(format!("{}", i + 1))
-                .size(10)
-                .color(theme::t().pick(theme::t().line_strong, theme::t().text_mute)),
-        )
-        .width(20)
-        .align_x(Alignment::Center)
-        .into()
-    };
+    let mut body_row = row![].spacing(12).align_y(Alignment::Center);
+    if !current {
+        body_row = body_row.push(
+            container(
+                text(format!("{}", i + 1))
+                    .size(10)
+                    .color(theme::t().pick(theme::t().line_strong, theme::t().text_mute)),
+            )
+            .width(20)
+            .align_x(Alignment::Center),
+        );
+    }
     let title_size = if current { 14 } else { 13 };
-    let body = row![
-        number,
-        render_cover(cover, 32.0, theme::t().radius.cover, accent, &t.title),
-        column![
-            text(fit(&t.title, 190.0, title_size as f32).into_owned())
-                .size(title_size)
-                .font(if current { bold() } else { iced::Font::DEFAULT })
-                .color(if current { theme::t().positive } else { theme::t().text })
-                .wrapping(iced::widget::text::Wrapping::None),
-            text(fit_owned(theme::caps(&t.artist), 200.0, theme::t().pick(9.0, 11.0)))
-                .size(theme::t().pick(9.0, 11.0))
-                .color(if current {
-                    theme::t().pick(theme::t().text_mute, theme::t().on_active_container)
-                } else {
-                    theme::t().text_mute
-                })
-                .wrapping(iced::widget::text::Wrapping::None),
-        ]
-        .spacing(2)
-        .width(Length::Fill),
-    ]
-    .spacing(12)
-    .align_y(Alignment::Center);
+    let body = body_row
+        .push(render_cover(
+            cover,
+            32.0,
+            theme::t().radius.cover,
+            accent,
+            &t.title,
+        ))
+        .push(
+            column![
+                text(fit(&t.title, 190.0, title_size as f32).into_owned())
+                    .size(title_size)
+                    .font(if current { bold() } else { iced::Font::DEFAULT })
+                    .color(if current { theme::t().positive } else { theme::t().text })
+                    .wrapping(iced::widget::text::Wrapping::None),
+                text(fit_owned(theme::caps(&t.artist), 200.0, theme::t().pick(9.0, 11.0)))
+                    .size(theme::t().pick(9.0, 11.0))
+                    .color(if current {
+                        theme::t().pick(theme::t().text_mute, theme::t().on_active_container)
+                    } else {
+                        theme::t().text_mute
+                    })
+                    .wrapping(iced::widget::text::Wrapping::None),
+            ]
+            .spacing(2)
+            .width(Length::Fill),
+        );
     let main = button(body)
         .width(Length::Fill)
         .padding([8, 12])
@@ -385,7 +398,7 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
     .align_y(Alignment::Center)
     .padding([10, 14]);
 
-    let mut list = column![].spacing(0);
+    let mut list = column![].spacing(theme::t().pick(0.0, 2.0));
     if app.queue_tracks.is_empty() {
         list = list.push(
             container(
@@ -451,7 +464,16 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             .width(Length::Fill)
             .style(theme::fill_style(theme::t().line)),
         smooth(
-            scrollable(container(list).padding(Padding::ZERO.right(12.0)))
+            scrollable(container(list).padding(if theme::t().is_material() {
+                Padding {
+                    top: 4.0,
+                    right: 8.0,
+                    bottom: 4.0,
+                    left: 8.0,
+                }
+            } else {
+                Padding::ZERO.right(12.0)
+            }))
                 .height(Length::Shrink)
                 .style(theme::scroll_style)
         ),
@@ -466,10 +488,11 @@ fn queue_popup<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
 /// A queue section title on its own band, like the original's CURRENT PROCESS / NEXT SEQUENCE.
 fn section_band<'a>(label: &'a str, color: Color, tinted: bool) -> Element<'a, Message> {
     container(small_label(label, color))
-        .padding([8, 16])
+        .padding([8.0, theme::t().pick(16.0, 8.0)])
         .width(Length::Fill)
         .style(move |_t| container::Style {
-            background: tinted.then_some(Background::Color(theme::with_alpha(theme::t().positive, 0.05))),
+            background: (tinted && !theme::t().is_material())
+                .then_some(Background::Color(theme::with_alpha(theme::t().positive, 0.05))),
             border: Border {
                 color: theme::t().line,
                 width: 0.0,

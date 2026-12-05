@@ -82,6 +82,7 @@ impl App {
             };
         }
         self.reorder_lift = None;
+        self.renaming_playlist = None;
         self.album_detail_open = false;
         self.artist_detail_open = false;
         self.playlist_detail_open = false;
@@ -102,6 +103,7 @@ impl App {
     }
 
     fn show_tab(&mut self, tab: Tab) {
+        self.renaming_playlist = None;
         if self.active_tab != tab {
             if self.active_tab != Tab::NowPlaying {
                 self.previous_tab = self.active_tab;
@@ -162,6 +164,7 @@ impl App {
         self.playlist_view = view;
         self.playlist_detail_open = true;
         self.smart_draft = None;
+        self.renaming_playlist = None;
         if let PlaylistView::Custom(id) = view
             && let Some(p) = self.collections.playlists.iter().find(|p| p.id == id)
         {
@@ -199,6 +202,15 @@ impl App {
         };
         let tint = self.request_tint(tint_key, cover);
         batch_tasks(vec![scroll, tint])
+    }
+
+    /// Drops cached tint entries whose key starts with `prefix` (e.g. when overwriting a
+    /// custom artist picture in place at the same path).
+    pub(crate) fn invalidate_tint_prefix(&mut self, prefix: &str) {
+        self.tint_cache.retain(|k, _| !k.starts_with(prefix));
+        if self.tint_for.as_deref().is_some_and(|k| k.starts_with(prefix)) {
+            self.tint_for = None;
+        }
     }
 
     /// Computes a detail page's header tint color off the UI thread.

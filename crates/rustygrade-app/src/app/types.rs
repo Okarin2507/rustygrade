@@ -10,6 +10,37 @@ use rustygrade_core::{
     PeqProfile, SmartRule,
 };
 
+#[derive(Debug, Clone)]
+pub struct RemoteImportModal {
+    pub seq: u64,
+    pub url: String,
+    pub name: String,
+    pub auto_name: bool,
+    pub fetching: bool,
+    pub error: Option<String>,
+    pub source: Option<rustygrade_linux::RemotePlaylistSource>,
+    pub matched: Vec<rustygrade_linux::MatchedRemoteTrack>,
+    pub unmatched: Vec<rustygrade_linux::RemoteTrack>,
+    pub input_id: iced::widget::Id,
+}
+
+impl RemoteImportModal {
+    pub fn new(seq: u64) -> Self {
+        Self {
+            seq,
+            url: String::new(),
+            name: String::new(),
+            auto_name: true,
+            fetching: false,
+            error: None,
+            source: None,
+            matched: Vec::new(),
+            unmatched: Vec::new(),
+            input_id: iced::widget::Id::unique(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GpuOption(pub GpuPreference);
 

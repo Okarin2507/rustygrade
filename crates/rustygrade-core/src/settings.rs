@@ -125,6 +125,11 @@ pub struct AppSettings {
     pub fanart_key: String,
     /// Uses `discogs_token`.
     pub artist_discogs: bool,
+    /// Online lyrics lookup providers (tag editor & batch fetcher).
+    pub lyrics_lrclib: bool,
+    pub lyrics_netease: bool,
+    pub lyrics_kugou: bool,
+    pub lyrics_ovh: bool,
 
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -177,6 +182,10 @@ impl Default for AppSettings {
             artist_fanart: true,
             fanart_key: String::new(),
             artist_discogs: false,
+            lyrics_lrclib: true,
+            lyrics_netease: true,
+            lyrics_kugou: true,
+            lyrics_ovh: true,
             extra: Map::new(),
         }
     }
@@ -444,6 +453,10 @@ mod tests {
             artist_netease: false,
             fanart_key: "abc".to_owned(),
             artist_discogs: true,
+            lyrics_lrclib: true,
+            lyrics_netease: false,
+            lyrics_kugou: false,
+            lyrics_ovh: true,
             ..Default::default()
         };
 
@@ -466,6 +479,8 @@ mod tests {
         assert_eq!(back.discogs_token, "pat_test_123");
         assert!(back.artist_deezer && !back.artist_netease && back.artist_discogs);
         assert_eq!(back.fanart_key, "abc");
+        assert!(back.lyrics_lrclib && !back.lyrics_netease && !back.lyrics_kugou && back.lyrics_ovh);
         assert!(raw.contains("\"ArtistNetease\": false") && raw.contains("\"FanartKey\""));
+        assert!(raw.contains("\"LyricsNetease\": false") && raw.contains("\"LyricsKugou\": false"));
     }
 }

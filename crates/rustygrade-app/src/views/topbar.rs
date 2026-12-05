@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use iced::widget::text::Wrapping;
 use iced::widget::{
-    column, container, mouse_area, responsive, row, space, stack, text, text_input, tooltip,
+    container, mouse_area, responsive, row, space, stack, text, text_input, tooltip,
 };
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, mouse};
 
@@ -39,6 +39,10 @@ impl Fit {
 }
 
 fn terminal_badge<'a>(app: &'a App, fit: Fit) -> Element<'a, Message> {
+    if theme::t().is_material() {
+        return material_brand();
+    }
+
     let dot_active = app.is_playing
         && app.animations_enabled()
         && app.window_visible
@@ -46,10 +50,6 @@ fn terminal_badge<'a>(app: &'a App, fit: Fit) -> Element<'a, Message> {
         && app.main_window_focused
         && !app.watchdog.is_suspended()
         && app.active_tab != Tab::NowPlaying;
-
-    if theme::t().is_material() {
-        return material_brand(dot_active);
-    }
 
     let logo_badge = container(icons::icon("terminal", 15.0, theme::t().warm))
         .padding(5)
@@ -65,19 +65,12 @@ fn terminal_badge<'a>(app: &'a App, fit: Fit) -> Element<'a, Message> {
     let brand_text: Element<'a, Message> = if fit == Fit::Narrow {
         space::horizontal().width(0).into()
     } else {
-        column![
-            text(theme::hud("[PROJECT_LT] RL09"))
-                .size(13)
-                .font(bold())
-                .color(theme::t().text_strong)
-                .wrapping(Wrapping::None),
-            text(theme::hud("TERMINAL"))
-                .size(9)
-                .color(theme::t().positive)
-                .wrapping(Wrapping::None),
-        ]
-        .spacing(1)
-        .into()
+        text(theme::hud("[PROJECT_LT] RL09"))
+            .size(13)
+            .font(bold())
+            .color(theme::t().text_strong)
+            .wrapping(Wrapping::None)
+            .into()
     };
     let brand_row = container(
         row![logo_badge, brand_text]
@@ -140,7 +133,7 @@ fn terminal_badge<'a>(app: &'a App, fit: Fit) -> Element<'a, Message> {
 }
 
 /// Material's app title: the play mark and the app name. Opens the same manual as the badge.
-fn material_brand<'a>(playing: bool) -> Element<'a, Message> {
+fn material_brand<'a>() -> Element<'a, Message> {
     orbit_tooltip(
         button(
             row![
@@ -149,11 +142,6 @@ fn material_brand<'a>(playing: bool) -> Element<'a, Message> {
                     .size(19)
                     .font(bold())
                     .color(theme::t().text_strong),
-                motion::pulse_dot(
-                    if playing { theme::t().accent } else { Color::TRANSPARENT },
-                    6.0,
-                    playing,
-                ),
             ]
             .spacing(10)
             .align_y(Alignment::Center),

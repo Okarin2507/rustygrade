@@ -61,14 +61,26 @@ impl LyricPicker {
         album: String,
         duration_s: Option<f64>,
     ) -> Self {
+        Self::begin_with_services(seq, title, artist, album, duration_s, &Service::ALL)
+    }
+
+    pub fn begin_with_services(
+        seq: u64,
+        title: String,
+        artist: String,
+        album: String,
+        duration_s: Option<f64>,
+        services: &[Service],
+    ) -> Self {
         Self {
             seq,
             title,
             artist,
             album,
             duration_s,
-            sources: Service::ALL
-                .into_iter()
+            sources: services
+                .iter()
+                .copied()
                 .map(|s| (s, SourceState::Searching))
                 .collect(),
             items: Vec::new(),
@@ -301,6 +313,16 @@ impl Default for LyricsBatchState {
 }
 
 impl LyricsBatchState {
+    pub fn from_settings(settings: &rustygrade_core::AppSettings) -> Self {
+        Self {
+            use_lrclib: settings.lyrics_lrclib,
+            use_netease: settings.lyrics_netease,
+            use_kugou: settings.lyrics_kugou,
+            use_lyrics_ovh: settings.lyrics_ovh,
+            ..Self::default()
+        }
+    }
+
     pub fn any_provider(&self) -> bool {
         self.use_lrclib || self.use_netease || self.use_kugou || self.use_lyrics_ovh
     }

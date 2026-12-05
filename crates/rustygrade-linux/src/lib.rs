@@ -5,6 +5,7 @@ pub mod gpu_policy;
 pub mod lyrics_lookup;
 pub mod malloc_tuning;
 pub mod mpris;
+pub mod playlist_import;
 pub mod portal;
 pub mod power_profile;
 pub mod single_instance;
@@ -23,6 +24,11 @@ pub use gpu_policy::{
 pub use lyrics_lookup::{FetchLyricsError, LyricCandidate, LyricProviders, LyricQuery};
 pub use malloc_tuning::limit_malloc_arenas;
 pub use mpris::{MprisCommand, MprisService, MprisState};
+pub use playlist_import::{
+    LocalTrackRef, MatchedRemoteTrack, PlaylistImportError, RemoteMatchReport, RemotePlaylist,
+    RemotePlaylistSource, RemoteTrack, fetch_remote_playlist, match_remote_tracks,
+    parse_playlist_url,
+};
 pub use portal::{
     pick_cover_image, pick_music_files, pick_music_folders, pick_peq_export_file,
     pick_peq_import_file, pick_playlist_export_file, pick_playlist_import_file,
