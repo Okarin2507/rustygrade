@@ -630,6 +630,35 @@ pub fn render_cover<'a, M: 'a>(
     }
 }
 
+/// Draws an artist picture, or a generic user-icon placeholder when no artist picture is available.
+pub fn render_artist_cover<'a, M: 'a>(
+    handle: Option<&image::Handle>,
+    size: f32,
+    radius: f32,
+) -> Element<'a, M> {
+    if let Some(h) = handle {
+        image(h.clone())
+            .width(Length::Fixed(size))
+            .height(Length::Fixed(size))
+            .content_fit(ContentFit::Cover)
+            .border_radius(radius)
+            .into()
+    } else {
+        let icon_size = (size * 0.38).clamp(24.0, 84.0);
+        container(crate::icons::icon("user", icon_size, theme::t().text_mute))
+            .width(Length::Fixed(size))
+            .height(Length::Fixed(size))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center)
+            .style(move |_theme| container::Style {
+                background: Some(Background::Color(theme::t().raised)),
+                border: theme::surface_border(theme::t().line, radius),
+                ..Default::default()
+            })
+            .into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

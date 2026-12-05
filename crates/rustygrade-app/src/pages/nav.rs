@@ -145,14 +145,7 @@ impl App {
 
     pub fn open_artist(&mut self, key: String) -> Task<Message> {
         let scroll = self.reset_detail_scroll();
-        let cover = self.artist_art.path(&key).cloned().or_else(|| {
-            self.find_artist(&key).and_then(|a| {
-                a.album_indices
-                    .iter()
-                    .filter_map(|&i| self.albums.get(i))
-                    .find_map(|al| al.cover_thumb_path.clone().or(al.cover_full_path.clone()))
-            })
-        });
+        let cover = self.artist_art.path(&key).cloned();
         let tint = self.request_tint(format!("artist:{key}"), cover);
         let art = self.ensure_artist_art(Some(&key), false);
         self.selected_artist = Some(key);

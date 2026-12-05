@@ -107,7 +107,7 @@ pub(crate) fn track_row<'a>(
     // Reserve a single aligned 58 px action zone (`heart` [26] + spacing [4] + `more` [28])
     // before the 76 px duration column so hover controls appear without shifting the heart.
     let static_heart: Element<'a, Message> = if is_liked {
-        container(icons::icon("heart", 16.0, theme::t().warm))
+        container(icons::icon("heartfilled", 16.0, theme::t().warm))
             .width(26)
             .align_x(Alignment::Center)
             .into()
@@ -162,7 +162,7 @@ pub(crate) fn track_row<'a>(
 
     let heart_btn = reorder::no_drag(
         button(icons::icon(
-            "heart",
+            if is_liked { "heartfilled" } else { "heart" },
             16.0,
             if is_liked {
                 theme::t().warm

@@ -285,7 +285,7 @@ fn push_like_all_action<'a>(entries: &mut Vec<Entry<'a>>, app: &App, tracks: &[T
     let track_ids: Vec<String> = tracks.iter().map(|t| t.id.clone()).collect();
     let all_liked = !track_ids.is_empty() && track_ids.iter().all(|id| app.liked_set.contains(id));
     entries.push(action(
-        "heart",
+        if all_liked { "heartfilled" } else { "heart" },
         if all_liked { theme::t().warm } else { dim },
         if all_liked {
             "UNLIKE_ALL_TRACKS"
@@ -449,7 +449,7 @@ pub fn view<'a>(app: &'a App, menu: &'a ContextMenu) -> Element<'a, Message> {
         } => {
             let liked = app.liked_set.contains(&track.id);
             entries.push(action(
-                "heart",
+                if liked { "heartfilled" } else { "heart" },
                 if liked { theme::t().warm } else { dim },
                 if liked {
                     "REMOVE_FAVORITE"

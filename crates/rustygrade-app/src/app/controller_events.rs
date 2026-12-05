@@ -524,39 +524,7 @@ impl App {
                     }
                 }
             }
-            crate::LibraryMode::Artists => {
-                let range = pages::visible_card_range(
-                    self.lib_scroll_y,
-                    self.window_size.height,
-                    columns,
-                    card_h,
-                    self.library_artists.len(),
-                );
-                let (indices, artists, albums, covers) = (
-                    &self.library_artists,
-                    &self.artists,
-                    &self.albums,
-                    &mut self.covers,
-                );
-                for pos in range {
-                    let Some(&idx) = indices.get(pos) else {
-                        continue;
-                    };
-                    let Some(artist) = artists.get(idx) else {
-                        continue;
-                    };
-                    if let Some(album) = artist
-                        .album_indices
-                        .iter()
-                        .filter_map(|&ai| albums.get(ai))
-                        .find(|a| {
-                            a.cover_thumb_path.is_some() || a.cover_full_path.is_some()
-                        })
-                    {
-                        covers.ensure_album(album);
-                    }
-                }
-            }
+            crate::LibraryMode::Artists => {}
         }
         // A detail page can stay open across a rescan; warm its single header cover too.
         if let Some(key) = self.selected_album.clone()
@@ -565,22 +533,6 @@ impl App {
                     .cover_full_path
                     .clone()
                     .or_else(|| album.cover_thumb_path.clone())
-            })
-        {
-            self.covers.ensure_full(&path);
-        }
-        if let Some(key) = self.selected_artist.clone()
-            && let Some(path) = self.find_artist(&key).and_then(|artist| {
-                artist
-                    .album_indices
-                    .iter()
-                    .filter_map(|&ai| self.albums.get(ai))
-                    .find_map(|album| {
-                        album
-                            .cover_full_path
-                            .clone()
-                            .or_else(|| album.cover_thumb_path.clone())
-                    })
             })
         {
             self.covers.ensure_full(&path);

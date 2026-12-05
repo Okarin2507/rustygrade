@@ -5,10 +5,10 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radia
 use std::time::Duration;
 
 use super::DetailCtx;
-use super::cards::{empty_state, fit, visible_row_range};
+use super::cards::{char_width_px, empty_state, fit, visible_row_range};
 use super::rows::{disc_header, track_row};
 use crate::motion::button;
-use crate::covers_ui::render_cover;
+use crate::covers_ui::{render_artist_cover, render_cover};
 use crate::smooth_scroll::smooth_tracked;
 use crate::views::bold;
 use crate::app::DetailRows;
@@ -36,10 +36,12 @@ pub struct DetailSpec<'a> {
     pub tint: Color,
     pub show_cover_col: bool,
     pub extra: Option<Element<'a, Message>>,
-    pub artist_link: Option<String>,
+    /// Clickable `(display_name, artist_key)` links shown in the album header.
+    pub artist_links: Vec<(String, String)>,
     pub body: Option<Element<'a, Message>>,
     pub meta_text: Option<String>,
     pub is_liked_cover: bool,
+    pub is_artist_cover: bool,
     pub change_cover_playlist: Option<i64>,
     /// Album artist/year for the row menus, hoisted here so `track_row` does no per-row lookup.
     pub album_artist: Option<String>,
@@ -128,6 +130,8 @@ pub fn detail_page<'a>(
             ),
             None => hover(base_cov, overlay_btn),
         }
+    } else if spec.is_artist_cover {
+        render_artist_cover(spec.cover, 222.0, cover_radius)
     } else {
         render_cover(spec.cover, 222.0, cover_radius, accent, &name_for_cover)
     };
@@ -249,25 +253,78 @@ pub fn detail_page<'a>(
             .style(theme::fill_style(theme::t().text_mute))
     };
     let mut meta = row![].spacing(16).align_y(Alignment::Center);
-    if let Some(a) = &spec.artist {
+    if !spec.artist_links.is_empty() {
+        const BUDGET: f32 = 420.0;
+        const SEP_W: f32 = 18.0;
+        const MORE_W: f32 = 38.0;
+        const MIN_ITEM_W: f32 = 72.0;
+
+        let count = spec.artist_links.len();
+        let widths: Vec<f32> = spec
+            .artist_links
+            .iter()
+            .map(|(name, _)| name.chars().map(|c| char_width_px(c, 14.0)).sum::<f32>())
+            .collect();
+        let raw_total: f32 =
+            widths.iter().sum::<f32>() + count.saturating_sub(1) as f32 * SEP_W;
+
+        let mut links = row![icons::icon("user", 15.0, theme::t().text_strong)]
+            .spacing(6)
+            .align_y(Alignment::Center);
+        if raw_total <= BUDGET {
+            for (i, (name, key)) in spec.artist_links.into_iter().enumerate() {
+                if i > 0 {
+                    links = links.push(text("·").size(14).color(theme::t().text_mute));
+                }
+                links = links.push(
+                    button(text(name).size(14))
+                        .padding(0)
+                        .style(crate::views::link_style(theme::t().text_strong))
+                        .on_press(Message::OpenArtist(key)),
+                );
+            }
+        } else {
+            // Fit as many clickable artists as fit inside `BUDGET` without pushing year/quality off-screen.
+            let max_shown = (((BUDGET - MORE_W + SEP_W) / (MIN_ITEM_W + SEP_W)).floor() as usize)
+                .clamp(1, count);
+            let show_all = max_shown == count
+                && (count as f32 * MIN_ITEM_W + count.saturating_sub(1) as f32 * SEP_W) <= BUDGET;
+            let shown = if show_all { count } else { max_shown.min(count.saturating_sub(1)).max(1) };
+            let remaining = count - shown;
+            let avail = (BUDGET
+                - shown.saturating_sub(1) as f32 * SEP_W
+                - if remaining > 0 { SEP_W + MORE_W } else { 0.0 })
+            .max(MIN_ITEM_W);
+            let per_max = avail / shown as f32;
+            for (i, (name, key)) in spec.artist_links.into_iter().take(shown).enumerate() {
+                if i > 0 {
+                    links = links.push(text("·").size(14).color(theme::t().text_mute));
+                }
+                links = links.push(
+                    button(text(fit(&name, per_max, 14.0).into_owned()).size(14))
+                        .padding(0)
+                        .style(crate::views::link_style(theme::t().text_strong))
+                        .on_press(Message::OpenArtist(key)),
+                );
+            }
+            if remaining > 0 {
+                links = links
+                    .push(text("·").size(14).color(theme::t().text_mute))
+                    .push(text(format!("+{remaining}")).size(13).color(theme::t().text_mute));
+            }
+        }
+        meta = meta.push(links);
+    } else if let Some(a) = &spec.artist {
         let label = row![
             icons::icon("user", 15.0, theme::t().text_strong),
             text(fit(a, 420.0, 14.0).into_owned()).size(14),
         ]
         .spacing(6)
         .align_y(Alignment::Center);
-        meta = meta.push(match spec.artist_link.clone() {
-            Some(key) => Element::from(
-                button(label)
-                    .padding(0)
-                    .style(crate::views::link_style(theme::t().text_strong))
-                    .on_press(Message::OpenArtist(key)),
-            ),
-            None => Element::from(container(label).style(|_t| container::Style {
-                text_color: Some(theme::t().text_strong),
-                ..Default::default()
-            })),
-        });
+        meta = meta.push(container(label).style(|_t| container::Style {
+            text_color: Some(theme::t().text_strong),
+            ..Default::default()
+        }));
     }
     if let Some(y) = spec.year.filter(|y| *y > 0) {
         meta = meta

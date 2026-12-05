@@ -1,8 +1,10 @@
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use iced::Task;
 use iced::widget::operation;
-use rustygrade_core::Track;
+use rustygrade_core::{Track, split_artists};
+use rustygrade_linux::artwork_lookup::is_generic_artist;
 
 use super::{App, LibraryMode, Message, PlaylistView, SettingsSection, Tab};
 use crate::controller::{ControllerCommand, NoticeKind};
@@ -173,11 +175,22 @@ impl App {
                     .track_map
                     .get(&t.id)
                     .and_then(|&(a, _)| self.albums.get(a))
-                    .map(|a| a.artist.clone());
-                let key = album_artist
-                    .map(|a| artist_key(&a))
-                    .filter(|k| self.find_artist(k).is_some())
-                    .unwrap_or_else(|| artist_key(&t.artist));
+                    .map(|a| a.artist.as_str());
+                let find_first_split = |raw: &str| {
+                    split_artists(raw)
+                        .into_iter()
+                        .map(artist_key)
+                        .find(|k| self.find_artist(k).is_some())
+                };
+                let key = match album_artist {
+                    Some(aa) if is_generic_artist(aa) => find_first_split(&t.artist)
+                        .or_else(|| find_first_split(aa))
+                        .unwrap_or_else(|| artist_key(aa)),
+                    Some(aa) => find_first_split(aa)
+                        .or_else(|| find_first_split(&t.artist))
+                        .unwrap_or_else(|| artist_key(&t.artist)),
+                    None => find_first_split(&t.artist).unwrap_or_else(|| artist_key(&t.artist)),
+                };
                 if self.find_artist(&key).is_some() {
                     Task::done(Message::OpenArtist(key))
                 } else {
@@ -588,18 +601,17 @@ impl App {
                 .iter()
                 .filter_map(|&(aidx, tidx)| self.track_at(aidx, tidx).cloned())
                 .collect(),
-            LibraryMode::Artists => self
-                .library_artists
-                .iter()
-                .filter_map(|&idx| self.artists.get(idx))
-                .flat_map(|artist| {
-                    artist
-                        .album_indices
-                        .iter()
-                        .filter_map(|&ai| self.albums.get(ai))
-                        .flat_map(|album| album.tracks.iter().cloned())
-                })
-                .collect(),
+            LibraryMode::Artists => {
+                let mut seen_albums: HashSet<usize> = HashSet::new();
+                self.library_artists
+                    .iter()
+                    .filter_map(|&idx| self.artists.get(idx))
+                    .flat_map(|artist| artist.album_indices.iter().copied())
+                    .filter(|&ai| seen_albums.insert(ai))
+                    .filter_map(|ai| self.albums.get(ai))
+                    .flat_map(|album| album.tracks.iter().cloned())
+                    .collect()
+            }
         }
     }
 

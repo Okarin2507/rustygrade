@@ -1,5 +1,9 @@
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 /// Fallback identities used across the scanner/library; the exact strings are stored data and
 /// must not change (smart rules and old libraries compare them).
@@ -175,9 +179,102 @@ pub struct ArtistSummary {
     pub newest_added_at: i64,
 }
 
+/// Well-known artist names containing `/` that must not be split on slash.
+const SLASH_ARTIST_EXCEPTIONS: &[&str] = &[
+    "ac/dc",
+    "22/7",
+    "n/a",
+    "+/-",
+    "love/hate",
+    "s/mileage",
+    "au/ra",
+    "a/n",
+    "d/a",
+    "r/n",
+];
+
+static FEAT_BRACKET_RX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:\(\s*(?:feat\.?|ft\.?|featuring)\s+([^()]+)\)|\[\s*(?:feat\.?|ft\.?|featuring)\s+([^\[\]]+)\])")
+        .unwrap()
+});
+
+static PRIMARY_ARTIST_SEP_RX: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\x00|[;；、]|\s+[/／×]\s+|\s+(?:feat\.?|ft\.?|featuring)\s+").unwrap()
+});
+
+fn is_slash_artist_exception(s: &str) -> bool {
+    SLASH_ARTIST_EXCEPTIONS
+        .iter()
+        .any(|ex| s.eq_ignore_ascii_case(ex))
+}
+
+/// Splits a multi-artist credit into individual trimmed artist names, preserving order and
+/// deduplicating case-insensitively.
+///
+/// Splits on `;`/`；`, `、`, `/`/`／` (while keeping whitelisted names like `AC/DC` and `22/7`),
+/// `feat.`/`ft.`/`featuring` (inline or parenthesized/bracketed), ` × `, and NUL bytes. Keeps `&`
+/// and `,` intact so names like `Simon & Garfunkel` or `Tyler, The Creator` stay whole.
+pub fn split_artists(raw: &str) -> Vec<&str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+
+    // 1. Unwrap `(feat. ...)` / `[ft. ...]` groups into contiguous subslices of `trimmed`.
+    let mut chunks: Vec<&str> = Vec::with_capacity(4);
+    let mut cursor = 0;
+    for cap in FEAT_BRACKET_RX.captures_iter(trimmed) {
+        let whole = cap.get(0).unwrap();
+        let before = trimmed[cursor..whole.start()].trim();
+        if !before.is_empty() {
+            chunks.push(before);
+        }
+        if let Some(inner) = cap.get(1).or_else(|| cap.get(2)) {
+            let inner = inner.as_str().trim();
+            if !inner.is_empty() {
+                chunks.push(inner);
+            }
+        }
+        cursor = whole.end();
+    }
+    let mut tail = trimmed[cursor..].trim();
+    if cursor > 0 {
+        tail = tail
+            .trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ',' | '&' | '+'))
+            .trim();
+    }
+    if !tail.is_empty() {
+        chunks.push(tail);
+    }
+
+    // 2. Split on unambiguous delimiters, then on bare `/` unless the segment is whitelisted.
+    let mut out: Vec<&str> = Vec::with_capacity(chunks.len());
+    let mut seen: HashSet<String> = HashSet::new();
+
+    for chunk in chunks {
+        for piece in PRIMARY_ARTIST_SEP_RX.split(chunk) {
+            let piece = piece.trim();
+            if piece.is_empty() {
+                continue;
+            }
+            if piece.contains(['/', '／']) && !is_slash_artist_exception(piece) {
+                for sub in piece.split(['/', '／']) {
+                    let sub = sub.trim();
+                    if !sub.is_empty() && seen.insert(sub.to_lowercase()) {
+                        out.push(sub);
+                    }
+                }
+            } else if seen.insert(piece.to_lowercase()) {
+                out.push(piece);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Track, normalize_codec};
+    use super::{Track, normalize_codec, split_artists};
 
     #[test]
     fn codec_labels_keep_the_legacy_mapping() {
@@ -224,5 +321,64 @@ mod tests {
             Track::album_quality_label_iter(&mixed).as_deref(),
             Some("MIXED / 16BIT / 44.1KHZ")
         );
+    }
+
+    #[test]
+    fn split_artists_handles_common_separators_and_exceptions() {
+        assert_eq!(
+            split_artists("アトラスサウンドチーム; ATLUS GAME MUSIC"),
+            vec!["アトラスサウンドチーム", "ATLUS GAME MUSIC"]
+        );
+        assert_eq!(
+            split_artists("战双帕弥什/GhostFinal"),
+            vec!["战双帕弥什", "GhostFinal"]
+        );
+        assert_eq!(
+            split_artists("战双帕弥什/Kinoko蘑菇/GhostFinal/Vanguard Sound"),
+            vec!["战双帕弥什", "Kinoko蘑菇", "GhostFinal", "Vanguard Sound"]
+        );
+        assert_eq!(
+            split_artists("梶浦由記、椎名豪；澤野弘之"),
+            vec!["梶浦由記", "椎名豪", "澤野弘之"]
+        );
+        assert_eq!(
+            split_artists("Robert del Naja feat. Someone"),
+            vec!["Robert del Naja", "Someone"]
+        );
+        assert_eq!(
+            split_artists("Ado (feat. B'z / C)"),
+            vec!["Ado", "B'z", "C"]
+        );
+        assert_eq!(
+            split_artists("Ado [ft. Someone]"),
+            vec!["Ado", "Someone"]
+        );
+        assert_eq!(
+            split_artists("Ado (feat. B'z) & C"),
+            vec!["Ado", "B'z", "C"]
+        );
+        assert_eq!(
+            split_artists("Ado (feat. B'z), C"),
+            vec!["Ado", "B'z", "C"]
+        );
+        assert_eq!(
+            split_artists("milet × Aimer × 幾田りら"),
+            vec!["milet", "Aimer", "幾田りら"]
+        );
+        // Preserves whitelisted slash artists, ampersand duos, commas, and non-separator substrings.
+        assert_eq!(split_artists("AC/DC"), vec!["AC/DC"]);
+        assert_eq!(split_artists("AC/DC; Metallica"), vec!["AC/DC", "Metallica"]);
+        assert_eq!(split_artists("AC/DC / Metallica"), vec!["AC/DC", "Metallica"]);
+        assert_eq!(split_artists("22/7"), vec!["22/7"]);
+        assert_eq!(split_artists("Simon & Garfunkel"), vec!["Simon & Garfunkel"]);
+        assert_eq!(split_artists("Tyler, The Creator"), vec!["Tyler, The Creator"]);
+        assert_eq!(split_artists("Daft Punk"), vec!["Daft Punk"]);
+        assert_eq!(split_artists("Taylor Swift"), vec!["Taylor Swift"]);
+        assert_eq!(split_artists("SPY×FAMILY"), vec!["SPY×FAMILY"]);
+        // Deduplicates case-insensitively, handles NUL separators, and ignores empty segments.
+        assert_eq!(split_artists("Ado\0B'z"), vec!["Ado", "B'z"]);
+        assert_eq!(split_artists("Ado; ado / ADO"), vec!["Ado"]);
+        assert!(split_artists("  / ; ").is_empty());
+        assert!(split_artists("").is_empty());
     }
 }

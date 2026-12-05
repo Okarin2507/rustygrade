@@ -6,7 +6,7 @@ use iced::widget::{Id, column, container, grid, scrollable, space, stack, text};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Radians};
 
 use crate::motion::button;
-use crate::covers_ui::render_cover;
+use crate::covers_ui::{render_artist_cover, render_cover};
 use crate::smooth_scroll::smooth_tracked;
 use crate::views::bold;
 use crate::{App, Message, icons, library_view::artist_key, motion, theme};
@@ -380,26 +380,31 @@ pub fn artist_caption(ar: &rustygrade_core::ArtistSummary) -> String {
     }
 }
 
-/// An artist card's picture: the one fetched online, else the first album cover.
+/// An artist card's picture: the one fetched online, if any (never falls back to album art).
 pub fn artist_cover<'a>(
     app: &'a App,
     ar: &rustygrade_core::ArtistSummary,
 ) -> Option<&'a iced::widget::image::Handle> {
     app.artist_art
         .handle(&crate::library_view::artist_key(&ar.name))
-        .or_else(|| {
-            ar.album_indices
-                .iter()
-                .filter_map(|&ai| app.albums.get(ai))
-                .find_map(|a| {
-                    app.covers
-                        .get_first(&[a.cover_thumb_path.as_deref(), a.cover_full_path.as_deref()])
-                })
-        })
+}
+
+/// Artist card with the fetched artist picture, or a generic user-icon placeholder when missing.
+pub fn artist_card<'a>(
+    title: String,
+    caption: String,
+    cover: Option<&'a iced::widget::image::Handle>,
+    card_w: f32,
+    card_h: f32,
+    msg: Message,
+) -> Element<'a, Message> {
+    let side = (card_w - 24.0).min(card_h - CARD_TEXT_H).max(60.0);
+    let cover_el = render_artist_cover(cover, side, theme::t().radius.cover);
+    media_card_custom(title, caption, cover_el, card_w, card_h, msg)
 }
 
 /// Library artists displayed as virtualized cards.
-pub fn artists_grid<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
+pub fn artists_grid<'a>(app: &'a App) -> Element<'a, Message> {
     let total = app.library_artists.len();
     if total == 0 {
         return empty_state("DATABASE_EMPTY", "USE ADD MUSIC TO SCAN A FOLDER");
@@ -416,14 +421,12 @@ pub fn artists_grid<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             let idx = *app.library_artists.get(pos)?;
             let ar = app.artists.get(idx)?;
             let cover = artist_cover(app, ar);
-            Some(media_card(
+            Some(artist_card(
                 ar.name.clone(),
                 artist_caption(ar),
                 cover,
-                &ar.name,
                 card_w,
                 card_h,
-                accent,
                 Message::OpenArtist(artist_key(&ar.name)),
             ))
         },

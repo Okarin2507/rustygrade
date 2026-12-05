@@ -1,6 +1,6 @@
 use iced::widget::{column, container, row, scrollable, space, text, text_input};
 use iced::{Alignment, Background, Color, Element, Length, Padding};
-use rustygrade_core::CoverPaths;
+use rustygrade_core::{CoverPaths, UNKNOWN_ARTIST, split_artists};
 
 use super::DetailCtx;
 use super::cards::{
@@ -30,7 +30,7 @@ pub fn album_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Messa
     let ctx_for_like = ctx.clone();
     let extra = row![
         button(icons::icon(
-            "heart",
+            if all_liked { "heartfilled" } else { "heart" },
             26.0,
             if all_liked {
                 theme::t().warm
@@ -52,21 +52,32 @@ pub fn album_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Messa
     .spacing(16)
     .align_y(Alignment::Center);
 
+    let split = split_artists(&album.artist);
+    let artist_links: Vec<(String, String)> = if split.is_empty() {
+        vec![(UNKNOWN_ARTIST.to_owned(), artist_key(UNKNOWN_ARTIST))]
+    } else {
+        split
+            .into_iter()
+            .map(|name| (name.to_owned(), artist_key(name)))
+            .collect()
+    };
+
     let spec = DetailSpec {
         ctx,
         chip: "ALBUM_DATA",
         title: album.name.clone(),
-        artist: Some(album.artist.clone()),
+        artist: None,
         year: Some(album.year),
         quality: cache.quality.as_deref(),
         cover,
         tint: app.detail_tint.unwrap_or(theme::t().surface),
         show_cover_col: false,
         extra: Some(extra.into()),
-        artist_link: Some(artist_key(&album.artist)),
+        artist_links,
         body: None,
         meta_text: None,
         is_liked_cover: false,
+        is_artist_cover: false,
         change_cover_playlist: None,
         album_artist: Some(album.artist.clone()),
         album_year: album.year,
@@ -85,12 +96,7 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         .iter()
         .filter_map(|&idx| app.albums.get(idx as usize))
         .collect();
-    let cover = app.artist_art.handle(key).or_else(|| {
-        artist_albums.iter().find_map(|a| {
-            app.covers
-                .get_first(&[a.cover_full_path.as_deref(), a.cover_thumb_path.as_deref()])
-        })
-    });
+    let cover = app.artist_art.handle(key);
 
     let popular: Vec<&'a rustygrade_core::Track> = cache
         .popular
@@ -174,7 +180,7 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
         tint: app.detail_tint.unwrap_or(theme::t().surface),
         show_cover_col: true,
         extra: None,
-        artist_link: None,
+        artist_links: Vec::new(),
         body: Some(body.into()),
         meta_text: Some(if n == 1 {
             theme::hud("1 ALBUM").into_owned()
@@ -182,6 +188,7 @@ pub fn artist_detail<'a>(app: &'a App, accent: Color) -> Option<Element<'a, Mess
             theme::hud(format!("{n} ALBUMS")).into_owned()
         }),
         is_liked_cover: false,
+        is_artist_cover: true,
         change_cover_playlist: None,
         album_artist: None,
         album_year: 0,
@@ -236,7 +243,7 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
             let like_ctx = ctx.clone();
             let extra: Element<'a, Message> = row![
                 button(icons::icon(
-                    "heart",
+                    if all_liked { "heartfilled" } else { "heart" },
                     26.0,
                     if all_liked {
                         theme::t().warm
@@ -349,10 +356,11 @@ pub fn playlist_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
         tint,
         show_cover_col: true,
         extra,
-        artist_link: None,
+        artist_links: Vec::new(),
         body: None,
         meta_text: None,
         is_liked_cover,
+        is_artist_cover: false,
         change_cover_playlist,
         album_artist: None,
         album_year: 0,

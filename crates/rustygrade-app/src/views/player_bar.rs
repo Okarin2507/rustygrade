@@ -185,7 +185,13 @@ pub(super) fn view_transport(app: &App, accent: Color) -> Element<'_, Message> {
         .as_ref()
         .is_some_and(|id| app.liked_set.contains(id));
     let heart: Element<'_, Message> = match &liked_id {
-        Some(id) => icon_btn("heart", 18.0, liked, theme::t().warm, Message::ToggleLike(id.clone())),
+        Some(id) => icon_btn(
+            if liked { "heartfilled" } else { "heart" },
+            18.0,
+            liked,
+            theme::t().warm,
+            Message::ToggleLike(id.clone()),
+        ),
         None => button(icons::icon("heart", 18.0, theme::t().text_mute))
             .padding(6)
             .style(theme::bare_button_style())

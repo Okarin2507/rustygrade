@@ -19,7 +19,10 @@ thread_local! {
 
 /// Icons the original draws as solid shapes rather than outlines.
 fn is_filled(name: &str) -> bool {
-    matches!(name, "play" | "pause" | "skipback" | "skipforward" | "note")
+    matches!(
+        name,
+        "play" | "pause" | "skipback" | "skipforward" | "note" | "heartfilled"
+    )
 }
 
 pub(crate) fn handle(name: &str) -> svg::Handle {

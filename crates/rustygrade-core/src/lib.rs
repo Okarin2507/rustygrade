@@ -39,6 +39,7 @@ pub use library::{
 pub use lyrics::{LyricLine, LyricsDoc, LyricsLoader};
 pub use models::{
     Album, ArtistSummary, Track, UNKNOWN_ALBUM, UNKNOWN_ARTIST, VARIOUS_ARTISTS, normalize_codec,
+    split_artists,
 };
 pub use paths::CoverPaths;
 pub use peq::{

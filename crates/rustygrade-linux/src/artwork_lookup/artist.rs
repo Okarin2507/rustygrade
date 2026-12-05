@@ -25,7 +25,7 @@ use tracing::debug;
 use super::discogs::strip_discogs_disambig;
 use super::normalize::{
     collapse_spaces, escape_lucene, is_generic_artist, is_valid_mbid, normalize_for_match,
-    normalize_https, primary_artist, validate_download_url,
+    normalize_https, validate_download_url,
 };
 use super::{FetchCoverError, MAX_SEARCH_BODY_BYTES, OnlineArtworkResolver, sanitize_token};
 
@@ -333,24 +333,31 @@ fn pick_musicbrainz_artist(body: &Value, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// Individual non-generic artist names to look up for `name`, splitting multi-artist credits so
+/// services are never queried with separator-joined strings.
+fn artist_lookup_names(name: &str) -> Vec<&str> {
+    if is_generic_artist(name) {
+        return Vec::new();
+    }
+    rustygrade_core::split_artists(name)
+        .into_iter()
+        .filter(|part| !is_generic_artist(part))
+        .collect()
+}
+
 impl OnlineArtworkResolver {
-    /// Downloads a picture of `artist` from the enabled services, in order. Each one is asked
-    /// for the whole credit, then for its first name when it is a `feat.`/`;`/` / ` list.
-    /// Blocking.
+    /// Downloads a picture of `artist` from the enabled services, in order. Multi-artist credits
+    /// are split into individual names (`;`, `/`, `feat.`, etc.) so services are asked for each
+    /// artist cleanly without separators. Blocking.
     pub fn fetch_artist_picture(&self, artist: &str, cancel: &AtomicBool) -> ArtistPicture {
         let sources = self.artist_sources();
         if !sources.any_ready() {
             return ArtistPicture::Unavailable;
         }
         let name = collapse_spaces(artist);
-        if is_generic_artist(&name) {
+        let names = artist_lookup_names(&name);
+        if names.is_empty() {
             return ArtistPicture::NotFound;
-        }
-        let primary = primary_artist(&name);
-        let mut names = vec![name.as_str()];
-        // "Various Artists feat. X" must not fetch a picture of "Various Artists".
-        if !primary.is_empty() && primary != name && !is_generic_artist(primary) {
-            names.push(primary);
         }
 
         let mut errored = false;
@@ -815,6 +822,26 @@ mod tests {
         assert!(!discogs.widens(&before), "Discogs without a token");
         discogs.discogs_token = "tok".to_owned();
         assert!(discogs.widens(&before));
+    }
+
+    #[test]
+    fn artist_lookup_names_splits_credits_and_drops_generic_entries() {
+        assert_eq!(
+            artist_lookup_names("アトラスサウンドチーム; ATLUS GAME MUSIC"),
+            vec!["アトラスサウンドチーム", "ATLUS GAME MUSIC"]
+        );
+        assert_eq!(
+            artist_lookup_names("战双帕弥什/GhostFinal"),
+            vec!["战双帕弥什", "GhostFinal"]
+        );
+        assert_eq!(
+            artist_lookup_names("战双帕弥什/Kinoko蘑菇/GhostFinal/Vanguard Sound"),
+            vec!["战双帕弥什", "Kinoko蘑菇", "GhostFinal", "Vanguard Sound"]
+        );
+        assert_eq!(artist_lookup_names("AC/DC"), vec!["AC/DC"]);
+        assert_eq!(artist_lookup_names("Various Artists feat. Ado"), vec!["Ado"]);
+        assert!(artist_lookup_names("Various Artists").is_empty());
+        assert!(artist_lookup_names("Unknown Artist").is_empty());
     }
 }
 

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use rustygrade_core::{
     Album, ArtistSummary, CollectionsData, PlayStats, SmartPlaylists, UNKNOWN_ARTIST,
-    canonical_library_sort,
+    canonical_library_sort, split_artists,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -410,30 +410,34 @@ pub fn sort_tracks(albums: &[Album], sort: LibrarySort, stats: &PlayStats) -> Ve
     idx
 }
 
-/// Groups the albums by album artist, in the order the artists first appear in the library. Each artist's
-/// albums are newest first (year, then added).
+/// Groups the albums by individual album artist (splitting multi-artist credits on separators
+/// such as `;`, `/`, `、`, `feat.`, ` × `), in the order the artists first appear in the library.
+/// Each artist's albums are newest first (year, then added).
 pub fn group_artists(albums: &[Album]) -> Vec<ArtistSummary> {
     let mut by_key: HashMap<String, usize> = HashMap::new();
     let mut artists: Vec<ArtistSummary> = Vec::new();
     for (album_idx, album) in albums.iter().enumerate() {
-        let display_name = if album.artist.trim().is_empty() {
-            UNKNOWN_ARTIST.to_owned()
+        let split = split_artists(&album.artist);
+        let names: Vec<&str> = if split.is_empty() {
+            vec![UNKNOWN_ARTIST]
         } else {
-            album.artist.trim().to_owned()
+            split
         };
-        let i = *by_key.entry(fold(&display_name)).or_insert_with(|| {
-            artists.push(ArtistSummary {
-                name: display_name,
-                album_indices: Vec::new(),
-                track_count: 0,
-                newest_added_at: 0,
+        for name in names {
+            let i = *by_key.entry(fold(name)).or_insert_with(|| {
+                artists.push(ArtistSummary {
+                    name: name.to_owned(),
+                    album_indices: Vec::new(),
+                    track_count: 0,
+                    newest_added_at: 0,
+                });
+                artists.len() - 1
             });
-            artists.len() - 1
-        });
-        let entry = &mut artists[i];
-        entry.track_count += album.tracks.len();
-        entry.newest_added_at = entry.newest_added_at.max(album.added_at);
-        entry.album_indices.push(album_idx);
+            let entry = &mut artists[i];
+            entry.track_count += album.tracks.len();
+            entry.newest_added_at = entry.newest_added_at.max(album.added_at);
+            entry.album_indices.push(album_idx);
+        }
     }
     for artist in &mut artists {
         artist
@@ -666,5 +670,52 @@ mod tests {
             sort_artists(&artists, &albums, LibrarySort::PlaysDesc, &stats)[0],
             0
         );
+    }
+
+    #[test]
+    fn group_artists_splits_collaborations_and_merges_shared_artists() {
+        let albums = vec![
+            mk_album(
+                "SMT III",
+                "アトラスサウンドチーム; ATLUS GAME MUSIC",
+                2003,
+                10,
+                "Fierce Battle",
+            ),
+            mk_album("PGR 1", "战双帕弥什/GhostFinal", 2022, 20, "Lamia"),
+            mk_album(
+                "PGR 2",
+                "战双帕弥什/Kinoko蘑菇/GhostFinal/Vanguard Sound",
+                2023,
+                30,
+                "Hikari",
+            ),
+            mk_album("Back in Black", "AC/DC", 1980, 5, "Hells Bells"),
+            mk_album("Empty", "   ", 0, 1, "Track"),
+        ];
+        let artists = group_artists(&albums);
+        let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "アトラスサウンドチーム",
+                "ATLUS GAME MUSIC",
+                "战双帕弥什",
+                "GhostFinal",
+                "Kinoko蘑菇",
+                "Vanguard Sound",
+                "AC/DC",
+                UNKNOWN_ARTIST,
+            ]
+        );
+        // Shared artists collect both albums, newest first.
+        let pgr = artists.iter().find(|a| a.name == "战双帕弥什").unwrap();
+        assert_eq!(pgr.album_indices, vec![2, 1]);
+        assert_eq!(pgr.track_count, 2);
+        assert_eq!(pgr.newest_added_at, 30);
+
+        let gf = artists.iter().find(|a| a.name == "GhostFinal").unwrap();
+        assert_eq!(gf.album_indices, vec![2, 1]);
+        assert_eq!(gf.track_count, 2);
     }
 }

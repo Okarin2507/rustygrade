@@ -236,7 +236,7 @@ pub fn render_mini_player(app: &App) -> Element<'_, Message> {
         .width(Length::Fill),
         row![
             mini_icon_btn(
-                "heart",
+                if liked { "heartfilled" } else { "heart" },
                 14.0,
                 if liked {
                     theme::t().warm

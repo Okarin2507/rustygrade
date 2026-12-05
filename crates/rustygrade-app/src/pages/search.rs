@@ -2,7 +2,7 @@ use iced::widget::{column, container, row, scrollable, space, stack, text};
 use iced::{Alignment, Background, Color, Element, Length, Padding};
 use rustygrade_core::CoverPaths;
 
-use super::cards::{GridArea, artist_caption, card_grid, empty_state, media_card};
+use super::cards::{GridArea, artist_caption, artist_card, card_grid, empty_state, media_card};
 use crate::motion::button;
 use crate::library_view::artist_key;
 use crate::smooth_scroll::smooth;
@@ -204,14 +204,12 @@ pub fn search_page<'a>(app: &'a App, accent: Color) -> Element<'a, Message> {
                 .filter_map(|&i| app.artists.get(i))
                 .map(|ar| {
                     let cover = super::cards::artist_cover(app, ar);
-                    media_card(
+                    artist_card(
                         ar.name.clone(),
                         artist_caption(ar),
                         cover,
-                        &ar.name,
                         card_w,
                         card_h,
-                        accent,
                         Message::OpenArtist(artist_key(&ar.name)),
                     )
                 })

@@ -292,7 +292,7 @@ fn view_library_page(app: &App, accent: Color) -> Element<'_, Message> {
                     return pages::detail_unavailable();
                 }
             }
-            pages::artists_grid(app, accent)
+            pages::artists_grid(app)
         }
     }
 }

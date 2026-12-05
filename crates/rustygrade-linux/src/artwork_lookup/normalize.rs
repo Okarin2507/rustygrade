@@ -103,17 +103,10 @@ pub(super) fn is_ambiguous_album_only(album: &str) -> bool {
 
 /// Extracts the leading artist name when tags list multiple collaborations or features.
 pub fn primary_artist(artist: &str) -> &str {
-    let trimmed = artist.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    let seps = [";", " / ", " feat. ", " ft. ", " featuring ", " × "];
-    let earliest = seps.iter().filter_map(|sep| lower.find(sep)).min();
-    match earliest {
-        Some(idx) => {
-            let head = trimmed[..idx].trim();
-            if head.is_empty() { trimmed } else { head }
-        }
-        None => trimmed,
-    }
+    rustygrade_core::split_artists(artist)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| artist.trim())
 }
 
 /// Strips trailing edition/disc/format annotations for fallback album searches.
@@ -381,6 +374,8 @@ mod tests {
         );
 
         assert_eq!(primary_artist("Ado; B'z"), "Ado");
+        assert_eq!(primary_artist("战双帕弥什/GhostFinal"), "战双帕弥什");
+        assert_eq!(primary_artist("AC/DC"), "AC/DC");
         assert_eq!(
             primary_artist("Robert del Naja feat. Someone"),
             "Robert del Naja"

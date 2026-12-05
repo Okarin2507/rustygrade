@@ -25,11 +25,15 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use iced::advanced::layout::{self, Layout};
-use iced::advanced::renderer;
+use iced::advanced::renderer::{self, Renderer as _};
 use iced::advanced::widget::operation::scrollable::{AbsoluteOffset, Scrollable};
 use iced::advanced::widget::{Operation, Tree, tree};
 use iced::advanced::{Clipboard, Shell, Widget, overlay};
-use iced::{Element, Event, Length, Point, Rectangle, Size, Vector, keyboard, mouse, window};
+use iced::widget::scrollable;
+use iced::{
+    Background, Color, Element, Event, Length, Point, Rectangle, Size, Vector, keyboard, mouse,
+    touch, window,
+};
 
 const STEP: f32 = 100.0;
 const LAMBDA: f32 = 8.5;
@@ -52,16 +56,24 @@ const VELOCITY_WINDOW: Duration = Duration::from_millis(100);
 const REST_BEFORE_LIFT: Duration = Duration::from_millis(50);
 /// Hover comes back this long after the last touchpad delta when no stop event arrives.
 const TOUCH_HOVER_HOLD: Duration = Duration::from_millis(150);
+/// Width of the custom vertical scrollbar (matches iced's default `Scrollbar::default()`).
+const BAR_WIDTH: f32 = 10.0;
+/// Minimum thumb height in logical pixels so very tall lists (like Tracks) keep a grabbable bar
+/// instead of shrinking to iced's 2 px dot.
+const MIN_THUMB_HEIGHT: f32 = 40.0;
 
 /// Wraps `content` (a vertical `scrollable`, possibly inside containers) with smooth wheel scrolling.
 pub fn smooth<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
     Element::new(SmoothWheel {
         content: content.into(),
         track: None,
+        custom_scrollbar: false,
     })
 }
 
-/// [`smooth`] that also tells the app where the list is, in place of the scrollable's `on_scroll`.
+/// [`smooth`] for a vertical [`scrollable::Scrollable`] that also tells the app where the list is
+/// (in place of `on_scroll`) and draws a vertical scrollbar with a minimum thumb length of
+/// [`MIN_THUMB_HEIGHT`] px so large virtualized lists never collapse to a tiny dot.
 ///
 /// `on_scroll` publishes a message for every pixel the list moves, and every message makes iced
 /// rebuild and lay out the whole window: about 120 times a second under a touchpad. A virtual
@@ -69,16 +81,20 @@ pub fn smooth<'a, Message: 'a>(content: impl Into<Element<'a, Message>>) -> Elem
 /// `on_offset` runs then, and once more with the exact offset when scrolling has rested for
 /// [`OFFSET_SETTLE`] (for restoring the position later).
 pub fn smooth_tracked<'a, Message: 'a>(
-    content: impl Into<Element<'a, Message>>,
+    content: scrollable::Scrollable<'a, Message, iced::Theme, iced::Renderer>,
     step: f32,
     on_offset: impl Fn(f32) -> Message + 'a,
 ) -> Element<'a, Message> {
+    let content = content.direction(scrollable::Direction::Vertical(
+        scrollable::Scrollbar::hidden(),
+    ));
     Element::new(SmoothWheel {
         content: content.into(),
         track: Some(OffsetTrack {
             step: step.max(1.0),
             on_offset: Box::new(on_offset),
         }),
+        custom_scrollbar: true,
     })
 }
 
@@ -88,6 +104,8 @@ const OFFSET_SETTLE: Duration = Duration::from_millis(120);
 struct SmoothWheel<'a, Message> {
     content: Element<'a, Message>,
     track: Option<OffsetTrack<'a, Message>>,
+    /// Draw and handle a vertical scrollbar with [`MIN_THUMB_HEIGHT`] over a hidden-bar scrollable.
+    custom_scrollbar: bool,
 }
 
 struct OffsetTrack<'a, Message> {
@@ -134,6 +152,79 @@ impl Reported {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+struct ScrollMetrics {
+    offset_y: f32,
+    viewport_h: f32,
+    content_h: f32,
+}
+
+impl ScrollMetrics {
+    fn max_scroll(self) -> f32 {
+        (self.content_h - self.viewport_h).max(0.0)
+    }
+}
+
+/// Geometry of the custom vertical scrollbar rail and thumb.
+#[derive(Debug, Clone, Copy)]
+struct BarGeometry {
+    rail: Rectangle,
+    thumb: Rectangle,
+    max_scroll: f32,
+    travel: f32,
+}
+
+impl BarGeometry {
+    fn compute(bounds: Rectangle, content_h: f32, offset_y: f32) -> Option<Self> {
+        let max_scroll = content_h - bounds.height;
+        if max_scroll <= 0.5 || bounds.height <= 0.0 || bounds.width < BAR_WIDTH {
+            return None;
+        }
+        let rail = Rectangle {
+            x: bounds.x + bounds.width - BAR_WIDTH,
+            y: bounds.y,
+            width: BAR_WIDTH,
+            height: bounds.height,
+        };
+        let ratio = (bounds.height / content_h).clamp(0.0, 1.0);
+        let min_thumb = MIN_THUMB_HEIGHT.min(rail.height * 0.5);
+        let thumb_h = (rail.height * ratio).clamp(min_thumb, rail.height);
+        let travel = (rail.height - thumb_h).max(0.0);
+        let progress = (offset_y / max_scroll).clamp(0.0, 1.0);
+        let thumb = Rectangle {
+            x: rail.x,
+            y: rail.y + progress * travel,
+            width: BAR_WIDTH,
+            height: thumb_h,
+        };
+        Some(Self {
+            rail,
+            thumb,
+            max_scroll,
+            travel,
+        })
+    }
+
+    /// Fraction (`0..=1`) along the thumb where a press landed; clicks on the rail center the thumb.
+    fn grab_ratio(self, cursor_y: f32) -> f32 {
+        if cursor_y >= self.thumb.y && cursor_y <= self.thumb.y + self.thumb.height && self.thumb.height > 0.0 {
+            ((cursor_y - self.thumb.y) / self.thumb.height).clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
+    }
+
+    /// Scroll offset corresponding to dragging the thumb (grabbed at `grab_ratio`) to `cursor_y`.
+    fn offset_for_cursor(self, grab_ratio: f32, cursor_y: f32) -> f32 {
+        if self.travel <= 0.0 {
+            return 0.0;
+        }
+        let pct = ((cursor_y - self.rail.y - self.thumb.height * grab_ratio) / self.travel)
+            .clamp(0.0, 1.0);
+        pct * self.max_scroll
+    }
+}
+
 #[derive(Debug, Default)]
 struct Glide {
     running: bool,
@@ -154,6 +245,12 @@ struct Glide {
     touch_until: Option<Instant>,
     /// Offset reports of [`smooth_tracked`].
     reported: Reported,
+    /// Latest geometry of the inner scrollable, for drawing and dragging the custom scrollbar.
+    bar: ScrollMetrics,
+    /// Grabbed position along the thumb (`0..=1`) while dragging the custom scrollbar.
+    bar_grabbed: Option<f32>,
+    /// Whether the pointer was over the custom scrollbar rail on the previous event.
+    bar_hovered: bool,
 }
 
 impl Glide {
@@ -283,7 +380,7 @@ fn step(current: f32, target: f32, dt: f32, lambda: f32) -> f32 {
 struct Probe {
     cursor: Option<Point>,
     wheel_up: Option<bool>,
-    found: Option<(f32, f32)>, // (offset y, max offset y)
+    found: Option<ScrollMetrics>,
     outer_translation: Vector,
     nested_wants_wheel: bool,
 }
@@ -305,8 +402,11 @@ impl Operation for Probe {
         _state: &mut dyn Scrollable,
     ) {
         if self.found.is_none() {
-            let max = (content_bounds.height - bounds.height).max(0.0);
-            self.found = Some((translation.y, max));
+            self.found = Some(ScrollMetrics {
+                offset_y: translation.y,
+                viewport_h: bounds.height,
+                content_h: content_bounds.height,
+            });
             self.outer_translation = translation;
             return;
         }
@@ -326,6 +426,39 @@ impl Operation for Probe {
                 self.nested_wants_wheel = true;
             }
         }
+    }
+}
+
+/// Immediately sets the outer scrollable's vertical offset (used when dragging the custom bar).
+struct SetScrollY {
+    y: f32,
+    applied: bool,
+}
+
+impl Operation for SetScrollY {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        if !self.applied {
+            operate(self);
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&iced::advanced::widget::Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        _translation: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        if self.applied {
+            return;
+        }
+        self.applied = true;
+        let max = (content_bounds.height - bounds.height).max(0.0);
+        state.scroll_to(AbsoluteOffset {
+            x: None,
+            y: Some(self.y.clamp(0.0, max)),
+        });
     }
 }
 
@@ -448,9 +581,10 @@ impl<Message> SmoothWheel<'_, Message> {
         lambda: f32,
     ) -> bool {
         let probe = self.probe(tree, layout, renderer, cursor, Some(distance < 0.0));
-        let Some((offset, max)) = probe.found else {
+        let Some(metrics) = probe.found else {
             return false;
         };
+        let (offset, max) = (metrics.offset_y, metrics.max_scroll());
         if max <= 0.0 || probe.nested_wants_wheel {
             return false;
         }
@@ -501,6 +635,90 @@ impl<Message> SmoothWheel<'_, Message> {
                 | Event::Keyboard(keyboard::Event::KeyPressed { .. })
         ) {
             tree.state.downcast_mut::<Glide>().stop();
+        }
+
+        // Custom vertical scrollbar interaction (hover, press on thumb/rail, drag).
+        let mut over_custom_bar = false;
+        if self.custom_scrollbar {
+            let reordering = crate::reorder::dragging();
+            let geom = {
+                let g = tree.state.downcast_ref::<Glide>();
+                BarGeometry::compute(layout.bounds(), g.bar.content_h, g.bar.offset_y)
+            };
+            let hovered = !reordering && geom.is_some_and(|g| cursor.is_over(g.rail));
+            over_custom_bar = hovered;
+            {
+                let g = tree.state.downcast_mut::<Glide>();
+                if (geom.is_none() || reordering) && g.bar_grabbed.is_some() {
+                    g.bar_grabbed = None;
+                }
+                if hovered != g.bar_hovered {
+                    g.bar_hovered = hovered;
+                    shell.request_redraw();
+                }
+            }
+
+            let grabbed = tree.state.downcast_ref::<Glide>().bar_grabbed;
+            if let Some(grab_ratio) = grabbed {
+                over_custom_bar = true;
+                match event {
+                    Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. },
+                    ) => {
+                        tree.state.downcast_mut::<Glide>().bar_grabbed = None;
+                        shell.capture_event();
+                        if !hovered {
+                            self.restore_hover(
+                                tree, layout, cursor, renderer, clipboard, shell, viewport,
+                            );
+                        }
+                        shell.request_redraw();
+                        return;
+                    }
+                    Event::Window(window::Event::Unfocused) => {
+                        tree.state.downcast_mut::<Glide>().bar_grabbed = None;
+                        shell.request_redraw();
+                    }
+                    Event::Mouse(mouse::Event::WheelScrolled { .. }) => {
+                        // Do not start a wheel glide while the user is actively dragging the thumb.
+                        shell.capture_event();
+                        return;
+                    }
+                    Event::Mouse(mouse::Event::CursorMoved { .. })
+                    | Event::Touch(touch::Event::FingerMoved { .. }) => {
+                        if let (Some(pos), Some(g)) = (cursor.land().position(), geom) {
+                            let target_y = g.offset_for_cursor(grab_ratio, pos.y);
+                            self.set_scroll_y(tree, layout, renderer, target_y);
+                            shell.capture_event();
+                            shell.request_redraw();
+                            return;
+                        }
+                    }
+                    _ => {}
+                }
+            } else if hovered
+                && let Some(g) = geom
+                && matches!(
+                    event,
+                    Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                        | Event::Touch(touch::Event::FingerPressed { .. })
+                )
+            {
+                if let Some(pos) = cursor.position() {
+                    let grab_ratio = g.grab_ratio(pos.y);
+                    let target_y = g.offset_for_cursor(grab_ratio, pos.y);
+                    {
+                        let glide = tree.state.downcast_mut::<Glide>();
+                        glide.stop();
+                        glide.bar_grabbed = Some(grab_ratio);
+                    }
+                    self.set_scroll_y(tree, layout, renderer, target_y);
+                }
+                shell.capture_event();
+                shell.request_redraw();
+                return;
+            }
         }
 
         // Touchpad: the fingers' deltas go to the list untouched (below); a lift may start a fling.
@@ -631,8 +849,9 @@ impl<Message> SmoothWheel<'_, Message> {
             return;
         }
 
-        let hide_hover = matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }))
-            && tree.state.downcast_ref::<Glide>().hides_hover(Instant::now());
+        let hide_hover = over_custom_bar
+            || (matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }))
+                && tree.state.downcast_ref::<Glide>().hides_hover(Instant::now()));
         self.content.as_widget_mut().update(
             &mut tree.children[0],
             event,
@@ -649,7 +868,24 @@ impl<Message> SmoothWheel<'_, Message> {
         );
     }
 
-    /// Tells the app where the list is when [`smooth_tracked`] asked for it (see there).
+    fn set_scroll_y(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &iced::Renderer,
+        y: f32,
+    ) {
+        let mut op = SetScrollY { y, applied: false };
+        self.content
+            .as_widget_mut()
+            .operate(&mut tree.children[0], layout, renderer, &mut op);
+        let glide = tree.state.downcast_mut::<Glide>();
+        glide.stop();
+        glide.bar.offset_y = y;
+    }
+
+    /// Tells the app where the list is when [`smooth_tracked`] asked for it, and refreshes the
+    /// custom scrollbar's metrics from the same probe pass.
     fn report_offset(
         &mut self,
         tree: &mut Tree,
@@ -657,18 +893,23 @@ impl<Message> SmoothWheel<'_, Message> {
         renderer: &iced::Renderer,
         shell: &mut Shell<'_, Message>,
     ) {
-        let Some(step) = self.track.as_ref().map(|track| track.step) else {
+        let step = self.track.as_ref().map(|track| track.step);
+        if step.is_none() && !self.custom_scrollbar {
+            return;
+        }
+        let Some(metrics) = self.probe(tree, layout, renderer, None, None).found else {
             return;
         };
-        let Some((y, _)) = self.probe(tree, layout, renderer, None, None).found else {
+        let glide = tree.state.downcast_mut::<Glide>();
+        glide.bar = metrics;
+        let Some(step) = step else {
             return;
         };
-        let reported = &mut tree.state.downcast_mut::<Glide>().reported;
-        if let Some(y) = reported.next(y, step, Instant::now()) {
+        if let Some(y) = glide.reported.next(metrics.offset_y, step, Instant::now()) {
             if let Some(track) = &self.track {
                 shell.publish((track.on_offset)(y));
             }
-        } else if let Some(due) = reported.owed_at {
+        } else if let Some(due) = glide.reported.owed_at {
             shell.request_redraw_at(due);
         }
     }
@@ -750,9 +991,19 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for SmoothWheel<'_, M
         renderer: &iced::Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        self.content
+        let node = self
+            .content
             .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits)
+            .layout(&mut tree.children[0], renderer, limits);
+        if self.custom_scrollbar {
+            let viewport_h = node.size().height;
+            let content_h = node.children().first().map_or(viewport_h, |c| c.size().height);
+            let bar = &mut tree.state.downcast_mut::<Glide>().bar;
+            bar.viewport_h = viewport_h;
+            bar.content_h = content_h;
+            bar.offset_y = bar.offset_y.clamp(0.0, bar.max_scroll());
+        }
+        node
     }
 
     fn operate(
@@ -765,6 +1016,11 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for SmoothWheel<'_, M
         self.content
             .as_widget_mut()
             .operate(&mut tree.children[0], layout, renderer, operation);
+        if self.custom_scrollbar
+            && let Some(metrics) = self.probe(tree, layout, renderer, None, None).found
+        {
+            tree.state.downcast_mut::<Glide>().bar = metrics;
+        }
     }
 
     fn update(
@@ -790,6 +1046,15 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for SmoothWheel<'_, M
         viewport: &Rectangle,
         renderer: &iced::Renderer,
     ) -> mouse::Interaction {
+        if self.custom_scrollbar && !crate::reorder::dragging() {
+            let g = tree.state.downcast_ref::<Glide>();
+            if g.bar_grabbed.is_some()
+                || BarGeometry::compute(layout.bounds(), g.bar.content_h, g.bar.offset_y)
+                    .is_some_and(|bar| cursor.is_over(bar.rail))
+            {
+                return mouse::Interaction::None;
+            }
+        }
         self.content.as_widget().mouse_interaction(
             &tree.children[0],
             layout,
@@ -809,7 +1074,15 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for SmoothWheel<'_, M
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        let cursor = if tree.state.downcast_ref::<Glide>().hides_hover(Instant::now()) {
+        let glide = tree.state.downcast_ref::<Glide>();
+        let reordering = crate::reorder::dragging();
+        let geom = self
+            .custom_scrollbar
+            .then(|| BarGeometry::compute(layout.bounds(), glide.bar.content_h, glide.bar.offset_y))
+            .flatten();
+        let over_bar = !reordering
+            && (glide.bar_grabbed.is_some() || geom.is_some_and(|g| cursor.is_over(g.rail)));
+        let child_cursor = if over_bar || glide.hides_hover(Instant::now()) {
             mouse::Cursor::Unavailable
         } else {
             cursor
@@ -820,8 +1093,73 @@ impl<Message> Widget<Message, iced::Theme, iced::Renderer> for SmoothWheel<'_, M
             theme,
             style,
             layout,
-            cursor,
+            child_cursor,
             viewport,
+        );
+
+        let Some(geom) = geom else {
+            return;
+        };
+        let Some(visible_bounds) = layout.bounds().intersection(viewport) else {
+            return;
+        };
+        let status = if !reordering && glide.bar_grabbed.is_some() {
+            scrollable::Status::Dragged {
+                is_horizontal_scrollbar_dragged: false,
+                is_vertical_scrollbar_dragged: true,
+                is_horizontal_scrollbar_disabled: true,
+                is_vertical_scrollbar_disabled: false,
+            }
+        } else if !reordering && cursor.is_over(geom.rail) {
+            scrollable::Status::Hovered {
+                is_horizontal_scrollbar_hovered: false,
+                is_vertical_scrollbar_hovered: true,
+                is_horizontal_scrollbar_disabled: true,
+                is_vertical_scrollbar_disabled: false,
+            }
+        } else {
+            scrollable::Status::Active {
+                is_horizontal_scrollbar_disabled: true,
+                is_vertical_scrollbar_disabled: false,
+            }
+        };
+        let rail_style = crate::theme::scroll_style(theme, status).vertical_rail;
+        renderer.with_layer(
+            Rectangle {
+                width: (visible_bounds.width + 2.0).min(viewport.width),
+                height: (visible_bounds.height + 2.0).min(viewport.height),
+                ..visible_bounds
+            },
+            |renderer| {
+                if rail_style.background.is_some()
+                    || (rail_style.border.color != Color::TRANSPARENT
+                        && rail_style.border.width > 0.0)
+                {
+                    renderer.fill_quad(
+                        renderer::Quad {
+                            bounds: geom.rail,
+                            border: rail_style.border,
+                            ..renderer::Quad::default()
+                        },
+                        rail_style
+                            .background
+                            .unwrap_or(Background::Color(Color::TRANSPARENT)),
+                    );
+                }
+                if rail_style.scroller.background != Background::Color(Color::TRANSPARENT)
+                    || (rail_style.scroller.border.color != Color::TRANSPARENT
+                        && rail_style.scroller.border.width > 0.0)
+                {
+                    renderer.fill_quad(
+                        renderer::Quad {
+                            bounds: geom.thumb,
+                            border: rail_style.scroller.border,
+                            ..renderer::Quad::default()
+                        },
+                        rail_style.scroller.background,
+                    );
+                }
+            },
         );
     }
 
@@ -946,5 +1284,37 @@ mod tests {
         assert_eq!(r.next(60.0, 48.0, ms(1000)), None);
         // Going back up across a step boundary publishes too.
         assert_eq!(r.next(40.0, 48.0, ms(1010)), Some(40.0));
+    }
+
+    #[test]
+    fn scrollbar_keeps_minimum_thumb_height_on_huge_lists_and_maps_ends_exactly() {
+        let bounds = Rectangle::new(Point::new(10.0, 20.0), Size::new(800.0, 600.0));
+        // Content fits: no scrollbar.
+        assert!(BarGeometry::compute(bounds, 600.0, 0.0).is_none());
+
+        // Short list (2x viewport): proportional 300 px thumb.
+        let short = BarGeometry::compute(bounds, 1200.0, 300.0).unwrap();
+        assert!((short.thumb.height - 300.0).abs() < 0.01);
+        assert!((short.thumb.y - (20.0 + 150.0)).abs() < 0.01);
+
+        // Huge Tracks list (5000 tracks * 64 px = 320 000 px): thumb clamps to MIN_THUMB_HEIGHT
+        // instead of collapsing to a ~1 px dot, and still lands flush at top and bottom.
+        let top = BarGeometry::compute(bounds, 320_000.0, 0.0).unwrap();
+        assert_eq!(top.thumb.height, MIN_THUMB_HEIGHT);
+        assert_eq!(top.thumb.y, bounds.y);
+        assert_eq!(top.thumb.width, BAR_WIDTH);
+
+        let bottom = BarGeometry::compute(bounds, 320_000.0, top.max_scroll).unwrap();
+        assert_eq!(bottom.thumb.height, MIN_THUMB_HEIGHT);
+        assert!((bottom.thumb.y + bottom.thumb.height - (bounds.y + bounds.height)).abs() < 0.01);
+
+        // Dragging from top to bottom spans 0..=max_scroll cleanly.
+        assert_eq!(top.offset_for_cursor(0.0, bounds.y), 0.0);
+        assert!(
+            (top.offset_for_cursor(1.0, bounds.y + bounds.height) - top.max_scroll).abs() < 0.5
+        );
+        // Grabbing the middle of the thumb keeps the offset steady; clicking rail centers thumb.
+        assert!((top.grab_ratio(top.thumb.y + MIN_THUMB_HEIGHT * 0.25) - 0.25).abs() < 0.01);
+        assert_eq!(top.grab_ratio(bounds.y + 400.0), 0.5);
     }
 }
