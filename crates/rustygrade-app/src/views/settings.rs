@@ -313,22 +313,15 @@ fn artist_pictures_section(app: &App) -> Element<'_, Message> {
     let discogs = needs(s.artist_discogs, sources.discogs_ready(), "TOKEN REQUIRED");
     let mut rows = column![
         source_toggle(
-            "DEEZER",
-            "Asked first. Good for international and romaji names (no API key required).",
-            s.artist_deezer,
-            ArtistSource::Deezer,
-            None,
-        ),
-        source_toggle(
             "NETEASE",
-            "NetEase Cloud Music. Knows Japanese, Chinese and Korean artists by their own names and romaji aliases: J-pop, anime and game soundtracks, seiyuu (no API key required).",
+            "Asked first. Strong on CJK, anime/game OSTs, seiyuu, and niche/indie composers, with a real empty placeholder when no photo exists (no API key required).",
             s.artist_netease,
             ArtistSource::Netease,
             None,
         ),
         source_toggle(
             "THEAUDIODB",
-            "Community artist photos, with MusicBrainz ids that fanart.tv uses. Works with the free shared key (30 lookups a minute); a key of your own is optional.",
+            "Community-curated artist photos and logos, with MusicBrainz ids that fanart.tv uses. Works with the free shared key (30 lookups a minute); a key of your own is optional.",
             s.artist_theaudiodb,
             ArtistSource::TheAudioDb,
             Some(audiodb),
@@ -347,7 +340,7 @@ fn artist_pictures_section(app: &App) -> Element<'_, Message> {
     }
     rows = rows.push(source_toggle(
         "FANART.TV",
-        "Curated artist thumbs, the best for well-known artists. Official builds carry Rustygrade's project key; a free personal key (fanart.tv > Profile > API Key) is optional there, and needed in builds without one.",
+        "Curated HD artist thumbs and logos, the best for well-known artists. Official builds carry Rustygrade's project key; a free personal key (fanart.tv > Profile > API Key) is optional there, and needed in builds without one.",
         s.artist_fanart,
         ArtistSource::Fanart,
         Some(fanart),
@@ -364,7 +357,7 @@ fn artist_pictures_section(app: &App) -> Element<'_, Message> {
     }
     rows = rows.push(source_toggle(
         "DISCOGS",
-        "Artist photos from Discogs, strong on OST composers and indie labels. Uses the Discogs token of the album artwork settings.",
+        "Community artist photos from Discogs, strong on OST composers and indie labels. Uses the Discogs token of the album artwork settings.",
         s.artist_discogs,
         ArtistSource::Discogs,
         Some(discogs),
@@ -372,6 +365,13 @@ fn artist_pictures_section(app: &App) -> Element<'_, Message> {
     if s.artist_discogs && !s.artwork_discogs {
         rows = rows.push(discogs_token_row(app));
     }
+    rows = rows.push(source_toggle(
+        "DEEZER",
+        "Fallback source when earlier services have no picture. May return an album cover for soundtrack labels or artists without a profile photo (no API key required).",
+        s.artist_deezer,
+        ArtistSource::Deezer,
+        None,
+    ));
     rows = rows.push(
         row![
             orbit_tooltip(

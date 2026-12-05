@@ -2,11 +2,11 @@
 //!
 //! | Service | Key | Limit used here | Lookup |
 //! |---|---|---|---|
-//! | Deezer | none | as album covers | `search/artist`, first matching name ([`super::deezer`]) |
-//! | NetEase Cloud Music | none (unofficial API, as for lyrics) | ~1.5 / s | `api/search/get?type=100`, first artist whose name, alias or translation matches: the one that knows Japanese and Chinese names (`米津玄師`, `梶浦由記`) and their romaji |
-//! | TheAudioDB | free shared key `123`, or the user's | 30 / min (shared key), 100 / min (own key) | `search.php?s=`, first matching name |
-//! | fanart.tv | the build's project key ([`fanart_builtin_key`]) and/or the user's free personal key | ~3 / s | `v3/music/{mbid}`: needs the artist's MusicBrainz id, from TheAudioDB or a MusicBrainz artist search |
+//! | NetEase Cloud Music | none (unofficial API, as for lyrics) | ~1.5 / s | `api/search/get?type=100`, first artist whose name, alias or translation matches: strong on CJK, anime/game OSTs, seiyuu, and indie/niche composers |
+//! | TheAudioDB | free shared key `123`, or the user's | 30 / min (shared key), 100 / min (own key) | `search.php?s=`, first matching name; also supplies MusicBrainz id for fanart.tv |
+//! | fanart.tv | the build's project key ([`fanart_builtin_key`]) and/or the user's free personal key | ~3 / s | `v3/music/{mbid}`: curated HD artist photos using the MusicBrainz id from TheAudioDB or MusicBrainz search |
 //! | Discogs | the user's free Personal Access Token | 60 / min (shared with covers) | `database/search?type=artist`, first matching name |
+//! | Deezer | none | as album covers | `search/artist`, first matching name ([`super::deezer`]) — last fallback because Deezer auto-substitutes release covers when an artist has no profile photo |
 //!
 //! Every service is asked only for the first result whose name matches the artist (after
 //! [`normalize_for_match`]): a less relevant namesake is more likely someone else. A service
@@ -24,8 +24,8 @@ use tracing::debug;
 
 use super::discogs::strip_discogs_disambig;
 use super::normalize::{
-    collapse_spaces, contains_cjk, escape_lucene, is_generic_artist, is_valid_mbid,
-    normalize_for_match, normalize_https, validate_download_url,
+    collapse_spaces, escape_lucene, is_generic_artist, is_valid_mbid, normalize_for_match,
+    normalize_https, validate_download_url,
 };
 use super::{FetchCoverError, MAX_SEARCH_BODY_BYTES, OnlineArtworkResolver, sanitize_token};
 
@@ -372,39 +372,23 @@ fn extract_cv_inner(s: &str) -> Vec<&str> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ArtistProvider {
-    Deezer,
     Netease,
     TheAudioDb,
     Fanart,
     Discogs,
+    Deezer,
 }
 
-/// Provider order for Latin/international names: Deezer first.
-const ORDER_LATIN: [ArtistProvider; 5] = [
-    ArtistProvider::Deezer,
+/// Query order for artist pictures: niche and human-curated artist photo sources first, with
+/// Deezer last because Deezer frequently substitutes an album cover when an artist lacks a
+/// profile picture.
+const PROVIDER_ORDER: [ArtistProvider; 5] = [
     ArtistProvider::Netease,
     ArtistProvider::TheAudioDb,
     ArtistProvider::Fanart,
     ArtistProvider::Discogs,
-];
-
-/// Provider order for CJK names: NetEase and curated databases (TheAudioDB, fanart.tv) before
-/// Deezer, because Deezer often serves single/album covers on unmaintained CJK stub artist pages.
-const ORDER_CJK: [ArtistProvider; 5] = [
-    ArtistProvider::Netease,
-    ArtistProvider::TheAudioDb,
-    ArtistProvider::Fanart,
     ArtistProvider::Deezer,
-    ArtistProvider::Discogs,
 ];
-
-fn provider_order(names: &[&str]) -> &'static [ArtistProvider; 5] {
-    if names.iter().any(|n| contains_cjk(n)) {
-        &ORDER_CJK
-    } else {
-        &ORDER_LATIN
-    }
-}
 
 /// Individual non-generic artist names to look up for `name`, splitting multi-artist credits so
 /// services are never queried with separator-joined strings. Also appends voice-actor fallbacks
@@ -435,10 +419,10 @@ fn artist_lookup_names(name: &str) -> Vec<&str> {
 }
 
 impl OnlineArtworkResolver {
-    /// Downloads a picture of `artist` from the enabled services, in order. Multi-artist credits
-    /// are split into individual names (`;`, `,`, `/`, `&`, `feat.`, etc.) so services are asked
-    /// for each artist cleanly without separators. CJK names prefer NetEase/TheAudioDB/fanart.tv
-    /// ahead of Deezer. Blocking.
+    /// Downloads a picture of `artist` from the enabled services, in [`PROVIDER_ORDER`] (NetEase,
+    /// TheAudioDB, fanart.tv, Discogs, then Deezer as final fallback). Multi-artist credits are
+    /// split into individual names (`;`, `,`, `/`, `&`, `feat.`, etc.) so services are asked for
+    /// each artist cleanly without separators. Blocking.
     pub fn fetch_artist_picture(&self, artist: &str, cancel: &AtomicBool) -> ArtistPicture {
         let sources = self.artist_sources();
         if !sources.any_ready() {
@@ -483,7 +467,7 @@ impl OnlineArtworkResolver {
             }
         };
 
-        for &provider in provider_order(&names) {
+        for &provider in &PROVIDER_ORDER {
             match provider {
                 ArtistProvider::Deezer if sources.deezer => {
                     for n in &names {
@@ -962,8 +946,8 @@ mod tests {
         assert_eq!(artist_lookup_names("Various Artists feat. Ado"), vec!["Ado"]);
         assert!(artist_lookup_names("Various Artists").is_empty());
         assert!(artist_lookup_names("Unknown Artist").is_empty());
-        assert_eq!(provider_order(&["ヨルシカ"]), &ORDER_CJK);
-        assert_eq!(provider_order(&["Daft Punk"]), &ORDER_LATIN);
+        assert_eq!(PROVIDER_ORDER[0], ArtistProvider::Netease);
+        assert_eq!(PROVIDER_ORDER[PROVIDER_ORDER.len() - 1], ArtistProvider::Deezer);
     }
 }
 

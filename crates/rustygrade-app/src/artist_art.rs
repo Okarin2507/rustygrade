@@ -10,7 +10,7 @@
 //!    with an opened artist page first and the cards on screen moved ahead as the grid scrolls.
 //! 3. Up to [`WORKERS`] background streams take artists off the queue, ask the services enabled
 //!    in Settings > Artist pictures in turn (`OnlineArtworkResolver::fetch_artist_picture`:
-//!    Deezer, NetEase, TheAudioDB, fanart.tv, Discogs), save the picture, and report each
+//!    NetEase, TheAudioDB, fanart.tv, Discogs, Deezer), save the picture, and report each
 //!    result, so cards switch from their generic artist placeholder to the picture one by one.
 //!
 //! An artist without a picture is written to `misses.json` (retried after 30 days). Network
